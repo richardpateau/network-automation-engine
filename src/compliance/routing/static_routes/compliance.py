@@ -1,37 +1,60 @@
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.collector import collect_netconf_state
-from src.remediation.routing.static_routing import configure_static
+from src.remediation.routing.static_routing import configure_static, delete_extra_static
 from src.collectors.netconf.builders import build_static
-from src.compliance.routing.static_routes.check import check_static
+from src.compliance.routing.static_routes.check import check_static, check_extra_static
 from src.core.settings import DRY_RUN
-
+import json
 def compliance_static(sesh, device_ip, context, device_state, device_result, log, transport):
-    exp_static = context.get("static", [])
+    exp_static = context.get("static_routes", [])
     act_static = build_static(device_state)
     static_updated = False
     static_log = []
-
-    static_str = (
-        " | ".join(
-            f"{r.get('network')}/{r.get('mask')}" f"via {', '.join(r.get('next_hop'))}"
-            for r in exp_static
+    extra_ok, extra_failures = check_extra_static(exp_static, act_static)
+    if not extra_ok:
+        log.error(
+            "static_routing_post_validation_failed",
+            extra={
+                "device_ip": device_ip,
+                "component": "main_process",
+                "protocol": "static_routing",
+                "event_type": "static_drift_check",
+                "transport": transport,
+                "status": StepStatus.FAILED.value,
+                "detail": f"Static Routing Configuration Pre-Validation Failed | {extra_failures}",
+            },
         )
-        or "No Static Routing Configuration"
-    )
+        device_result["critical_issues"].extend(extra_failures)
+        device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+        if DRY_RUN:
+            device_result["actions_taken"].append(
+                f"[DRY_RUN] Would Delete {extra_failures}"
+            )
+        else:
+            delete = delete_extra_static(sesh, device_ip, transport, act_static, log)
 
     for static_data in exp_static:
+        static_str = (
+            f"Route Type: {static_data.get('route_type')} | Network Address: {static_data.get('network')} |  "
+            f"Mask: {static_data.get('mask')} | "
+            f"AD: {static_data.get('AD', 'N/A')} | "
+            f"Exit Interface: {static_data.get('exit_interface', 'N/A')} | "
+            f"Next Hop IP: {static_data.get('next_hop', 'N/A')} "
+        )
+
         ok, failures = check_static(static_data, act_static)
 
         log_extra = {
             "device_ip": device_ip,
             "component": "main_process",
             "protocol": "static_routing",
+            "event_type": "static_compliance",
             "transport": transport,
             "static_route_count": len(exp_static),
             "ad": static_data.get("administrative_distance", 0),
             "exit_interface": static_data.get("exit_interface", None),
             "ip_mask": f"{static_data.get('network', None)}/{static_data.get('mask', None)}",
-            "name": static_data.get("name"),
+            "route_name": static_data.get("name"),
             "next_hop": static_data.get("next_hop"),
             "summary": static_str,
             "compliant": ok,
@@ -39,7 +62,7 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
             "failures": failures,
         }
 
-        if ok:
+        if ok and extra_ok:
             log.info(
                 "static_routing_compliant",
                 extra={
@@ -68,7 +91,7 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
                 )
                 continue
 
-            result = configure_static(sesh, static_data, log)
+            result = configure_static(sesh, device_ip, static_data, transport, act_static, log)
             summary = result.get("summary")
 
             if summary:
@@ -82,21 +105,46 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
                 )
 
     if static_updated and not DRY_RUN:
-        new_state = collect_netconf_state(sesh)
+        new_state = collect_netconf_state(sesh, log)
         new_static = build_static(new_state)
+        extra_ok, extra_failures = check_extra_static(exp_static, act_static)
+        if not extra_ok:
+            log.error(
+                "static_routing_post_validation_failed",
+                extra={
+                    "device_ip": device_ip,
+                    "component": "main_process",
+                    "protocol": "static_routing",
+                    "event_type": "static_drift_check",
+                    "transport": transport,
+                    "status": StepStatus.FAILED.value,
+                    "detail": f"Static Routing Configuration Post-Validation Failed | {extra_failures}",
+                },
+            )
+            device_result["critical_issues"].extend(extra_failures)
+            device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
         for static_data in exp_static:
             ok, failures = check_static(static_data, new_static)
+
+            static_str = (
+                 f"Route Type: {static_data.get('route_type')} | Network Address: {static_data.get('network')} |  "
+                f"Mask: {static_data.get('mask')} | "
+                f"AD: {static_data.get('AD', 'N/A')} | "
+                f"Exit Interface: {static_data.get('exit_interface', 'N/A')} | "
+                f"Next Hop IP: {static_data.get('next_hop', 'N/A')}"
+            )
 
             log_extra = {
                 "device_ip": device_ip,
                 "component": "main_process",
                 "protocol": "static_routing",
+                "event_type": "static_compliance",
                 "transport": transport,
                 "static_route_count": len(exp_static),
                 "ad": static_data.get("administrative_distance", 0),
                 "exit_interface": static_data.get("exit_interface", None),
                 "ip_mask": f"{static_data.get('network', None)}/{static_data.get('mask', None)}",
-                "name": static_data.get("name"),
+                "route_name": static_data.get("name"),
                 "next_hop": static_data.get("next_hop"),
                 "summary": static_str,
                 "compliant": ok,

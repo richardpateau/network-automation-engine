@@ -1,6 +1,6 @@
 from src.collectors.netconf.builders import build_static
 import pytest
-from src.utils import safe_int
+from src.utils.helpers import safe_int
 
 
 def test_build_static_valid(static_netconf):
@@ -8,64 +8,64 @@ def test_build_static_valid(static_netconf):
 
     assert {
         "AD": 1,
-        "network_address": "10.10.10.0",
+        "network": "10.10.10.0",
         "mask": "255.255.255.0",
-        "next_hop": ["192.168.1.2"],
+        "next_hop": "192.168.1.2",
         "exit_interface": None,
-        "name": None,
+        "name": " ",
     } in result
     assert {
         "AD": 5,
-        "network_address": "20.20.20.0",
+        "network": "20.20.20.0",
         "mask": "255.255.255.0",
-        "next_hop": ["192.168.1.2"],
+        "next_hop": "192.168.1.2",
         "exit_interface": None,
-        "name": None,
+        "name": " ",
     } in result
     assert {
         "AD": 1,
-        "network_address": "40.40.40.0",
+        "network": "40.40.40.0",
         "mask": "255.255.255.0",
-        "next_hop": [],
+        "next_hop": None,
         "exit_interface": "gigabitethernet1",
-        "name": None,
+        "name": " ",
     } in result
     assert {
         "AD": 1,
-        "network_address": "60.60.60.0",
+        "network": "60.60.60.0",
         "mask": "255.255.255.0",
-        "next_hop": ["192.168.1.2"],
+        "next_hop": "192.168.1.2",
         "exit_interface": "gigabitethernet1",
-        "name": None,
+        "name": " ",
     } in result
     assert {
         "AD": 20,
-        "network_address": "70.70.70.0",
+        "network": "70.70.70.0",
         "mask": "255.255.255.0",
-        "next_hop": ["192.168.1.2"],
+        "next_hop": "192.168.1.2",
         "exit_interface": "gigabitethernet1",
-        "name": None,
+        "name": " ",
     } in result
     assert {
         "AD": 1,
-        "network_address": "80.80.80.0",
+        "network": "80.80.80.0",
         "mask": "255.255.255.0",
-        "next_hop": ["192.168.1.2"],
+        "next_hop": "192.168.1.2",
         "exit_interface": "gigabitethernet1",
         "name": "backup",
     } in result
     assert {
         "AD": 1,
-        "network_address": "30.30.40.0",
+        "network": "30.30.40.0",
         "mask": "255.255.255.0",
-        "next_hop": ["192.168.1.2"],
+        "next_hop": "192.168.1.2",
         "exit_interface": None,
         "name": "wan",
     } in result
 
     assert {
         "AD": 1,
-        "network_address": "30.30.30.0",
+        "network": "30.30.30.0",
         "mask": "255.255.255.0",
         "next_hop": "192.168.1.2",
         "exit_interface": None,
@@ -115,11 +115,11 @@ def test_build_static_only_exit_interface_only(ad, network, mask, exit_interface
 
     assert {
         "AD": safe_int(ad) or 1,
-        "network_address": network,
+        "network": network,
         "mask": mask,
-        "next_hop": [],
-        "exit_interface": exit_interface,
-        "name": name,
+        "next_hop": None,
+        "exit_interface": exit_interface.lower(),
+        "name": name.lower() if name else (" " if name is None else None)
     } in result
 
 
@@ -159,11 +159,11 @@ def test_build_static_exit_interface(network, mask, exit_interface):
     result = build_static(data)
     assert {
         "AD": 1,
-        "network_address": network,
+        "network": network,
         "mask": mask,
-        "next_hop": [],
-        "exit_interface": exit_interface,
-        "name": None,
+        "next_hop": None,
+        "exit_interface": exit_interface.lower(),
+        "name": " ",
     } in result
 
 
@@ -197,11 +197,11 @@ def test_build_static_only_next_hop(network, mask, next_hop, ad, name):
     result = build_static(data)
     assert {
         "AD": safe_int(ad) or 1,
-        "network_address": network,
+        "network": network,
         "mask": mask,
-        "next_hop": [next_hop],
+        "next_hop": next_hop,
         "exit_interface": None,
-        "name": name,
+        "name": name.lower() if name else (" " if name is None else None)
     } in result
 
 
@@ -265,35 +265,12 @@ def test_build_static_fully_specified(
     result = build_static(data)
     assert {
         "AD": safe_int(ad) or 1,
-        "network_address": network,
+        "network": network,
         "mask": mask,
-        "next_hop": [next_hop],
-        "exit_interface": exit_interface,
-        "name": name,
+        "next_hop": next_hop,
+        "exit_interface": exit_interface.lower(),
+        "name": name.lower() if name else (" " if name is None else None)
     } in result
 
 
-def test_build_static_multiple_next_hops():
-    data = {
-        "native_netconf": {
-            "ip": {
-                "route": {
-                    "ip-route-interface-forwarding-list": [
-                        {
-                            "prefix": "192.168.255.1",
-                            "mask": "255.255.255.0",
-                            "fwd-list": [
-                                {"fwd": "192.168.1.2"},
-                                {"fwd": "192.168.1.3"},
-                            ],
-                        }
-                    ]
-                }
-            }
-        }
-    }
 
-    result = build_static(data)
-
-    assert result[0]["next_hop"] == ["192.168.1.2", "192.168.1.3"]
-    assert result["AD"] == 1

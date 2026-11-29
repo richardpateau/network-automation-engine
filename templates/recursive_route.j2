@@ -1,0 +1,26 @@
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <ip>
+            <forward-protocol>
+                <protocol>nd</protocol>
+            </forward-protocol>
+            <route>
+                <ip-route-interface-forwarding-list>
+                    <prefix>{{ network }}</prefix>
+                    <mask>{{ mask }}</mask>
+                    <fwd-list>
+                        {% if next_hop %}
+                        <fwd>{{ next_hop }}</fwd>
+                        {% endif %}
+                        {% if name %}
+                        <name>{{ name }}</name>
+                        {% endif %}
+                        {% if AD %}
+                        <metric>{{ AD }}</metric>
+                        {% endif %}
+                    </fwd-list>
+                </ip-route-interface-forwarding-list>
+            </route>
+        </ip>
+    </native>
+</config>

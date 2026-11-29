@@ -1,0 +1,12 @@
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <ip>
+            <route>
+                <ip-route-interface-forwarding-list nc:operation="remove">
+                    <prefix>{{ network }}</prefix>
+                    <mask>{{ mask }}</mask>
+                </ip-route-interface-forwarding-list>
+            </route>
+        </ip>
+    </native>
+</config>

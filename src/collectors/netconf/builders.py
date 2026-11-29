@@ -401,11 +401,10 @@ def build_static(netconf_state):
         .get("route", {})
         .get("ip-route-interface-forwarding-list", [])
     )
-
     for r in normalize_to_list(route):
-        AD = None
+        AD = 1
         name = None
-        next_hop = []
+        next_hop = None
         exit_interface = None
 
         network_address = r.get("prefix", "")
@@ -414,30 +413,29 @@ def build_static(netconf_state):
 
         for f in normalize_to_list(fwd_list):
             fwd = f.get("fwd", "")
-            if is_ip_address(fwd):
-                next_hop.append(fwd)
-                AD = safe_int(fwd_list.get("metric", 1))
-                name = fwd_list.get("name", None)
+            fully_specified = f.get("interface-next-hop")
+            if fully_specified:
+                exit_interface = fwd.lower()
+                for nh in normalize_to_list(fully_specified):
+                    next_hop = nh.get("ip-address")
+                    AD = safe_int(nh.get("metric")) if nh.get("metric") is not None else 1
+                    name = nh.get("name") if nh.get("name") is not None else " "
+            elif is_ip_address(fwd):
+                next_hop = fwd
+                AD = safe_int(f.get("metric")) if f.get("metric") is not None else 1
+                name = f.get("name") if f.get("name") is not None else " "
             else:
                 exit_interface = fwd.lower()
-
-        fully_specified = fwd_list.get("interface-next-hop", [])
-        if fully_specified:
-            for f in normalize_to_list(fully_specified):
-                next_hop.append(f.get("ip-address"))
                 AD = safe_int(f.get("metric")) if f.get("metric") is not None else 1
-                name = f.get("name", None)
-        else: 
-            AD = fwd_list.get("metric", 1)
-            name = fwd_list.get("name", "")
+                name = f.get("name") if f.get("name") is not None else " "
 
         actual_static.append(
             {
                 "AD": AD,
-                "network_address": network_address,
+                "network": network_address,
                 "mask": mask,
                 "next_hop": next_hop,
-                "exit_interface": exit_interface,
+                "exit_interface": exit_interface.lower() if exit_interface else None,
                 "name": name.lower() if name else None,
             }
         )

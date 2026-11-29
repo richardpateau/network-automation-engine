@@ -186,7 +186,8 @@ def static_netconf():
     fixture_path = (
         Path(__file__).parent / "fixtures" / "netconf" / "static_netconf.json"
     )
-
+    with open(fixture_path) as f:
+        return json.load(f)
 
 @pytest.fixture
 def roas_restconf():

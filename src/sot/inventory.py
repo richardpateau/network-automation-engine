@@ -307,9 +307,6 @@ def get_netbox():
                         "mask": h.get("mask", "")
                     }
                 )
-        if hsrp_context:
-            h = config_data[host_ip]["hsrp"]
-            print(json.dumps(h, indent=4))
 
         if nat_context:
             nat["dynamic"].extend(nat_context.get("dynamic", []))
@@ -409,7 +406,5 @@ def get_netbox():
                 "groups", {}
             )
         if static_context:
-            config_data[host_ip]["static_routes"].extend(
-                static_context.get("static_routes")
-            )
+            config_data[host_ip]["static_routes"].extend(static_context)
     return inventory, config_data
