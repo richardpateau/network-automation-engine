@@ -11,6 +11,8 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
     static_updated = False
     static_log = []
     extra_ok, extra_failures = check_extra_static(exp_static, act_static)
+    print("\n".join(extra_failures))
+
     if not extra_ok:
         log.error(
             "static_routing_post_validation_failed",
@@ -43,6 +45,7 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
         )
 
         ok, failures = check_static(static_data, act_static)
+        print("\n".join(failures))
 
         log_extra = {
             "device_ip": device_ip,

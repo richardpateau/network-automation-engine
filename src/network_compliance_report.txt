@@ -2,17 +2,29 @@
 NETWORK COMPLIANCE REPORT
 ============================================================
 
-Report Time: 2026-11-29T10:00:57.908526
+Report Time: 2026-11-29T13:00:48.688812
 Devices Audited: 3
 
 SUMMARY
 ----------------
-Compliant: 1
+Compliant: 2
 Non-Compliant: 0
 Failed: 0
 
 DEVICE DETAILS
 ----------------
+
+Device: HQ-EDGE-1
+Status: FAILED_VALIDATION
+Issues:
+ - (Static Routing) Drift: Unexpected Static IP | IP: 8.8.8.0 | Mask: 255.255.255.0
+Actions Taken:
+ - HSRP Configuration Already Compliant | Group: 10 | Interface: GigabitEthernet1.10 | Priority: 110 | VLAN: 10 | Version: 2 | VIP: 192.168.10.1
+ - HSRP Configuration Already Compliant | Group: 20 | Interface: GigabitEthernet2.20 | Priority: 100 | VLAN: 20 | Version: 2 | VIP: 192.168.20.1
+ - [DRY_RUN] Would Delete ['(Static Routing) Drift: Unexpected Static IP | IP: 8.8.8.0 | Mask: 255.255.255.0']
+ - [DRY_RUN] Would Configure Static Route | Route Type: fully_specified | Network Address: 10.20.20.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface: GigabitEthernet2 | Next Hop IP: 192.16.10.1 
+ - [DRY_RUN] Would Configure Static Route | Route Type: recursive | Network Address: 10.30.30.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface:  | Next Hop IP: 172.16.0.2 
+ - [DRY_RUN] Would Configure Static Route | Route Type: directly_connected | Network Address: 10.40.40.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface: GigabitEthernet2 | Next Hop IP:  
 
 Device: CORE-SW-1
 Status: COMPLIANT
@@ -42,9 +54,7 @@ Actions Taken:
  - Syslog Configuration Already Compliant | Facility: local7 | Hosts: {'host': '10.10.10.50', 'port': 514, 'transport': 'udp'} | Hosts: {'host': '10.10.10.51', 'port': 514, 'transport': 'tcp'} | Source Interface: loopback0 | Service Timestamps (msec): True | Severity: informational
 
 Device: ACCESS-SW-1
-Status: FAILED_VALIDATION
-Issues:
- - (STP) Mismatched STP Mode | Interface: ethernet0/1 | Feature: loop_guard | Expected: True | Actual: False
+Status: COMPLIANT
 Actions Taken:
  - VLAN Already Compliant | VLAN: 1 | Name: default
  - VLAN Already Compliant | VLAN: 10 | Name: USERS
@@ -72,21 +82,6 @@ Actions Taken:
  - Access Interface Already Compliant | Interface: Ethernet1/3 | VLAN: 70
  - Trunk Interface Already Compliant | Interface: Ethernet0/1 | Allowed VLAN(s): 1,10,20,30,40,50,60,70,999
  - STP Global Configuration Already Compliant | Mode: rapid-pvst | VLAN Priorities: VLAN: 10 Priority: 32768 | VLAN: 20 Priority: 32768 | VLAN: 30 Priority: 32768 | VLAN: 40 Priority: 32768 | VLAN: 50 Priority: 32768 | VLAN: 60 Priority: 32768 | VLAN: 70 Priority: 32768
- - STP Interface Feature Successfully Configured | Interface: Ethernet0/0 | Feature: Portfast: True | Loop Guard: False | BPDU Guard: True | BPDU Filter: False | Root Guard: False
+ - [DRY_RUN] Would Configure STP Features Interfaces | Expected Configuration: [{'interface': 'Ethernet0/0', 'portfast': True, 'bpdu_guard': True, 'root_guard': False, 'loop_guard': False, 'bpdu_filter': False}, {'interface': 'Ethernet0/1', 'portfast': False, 'bpdu_guard': False, 'root_guard': False, 'loop_guard': True, 'bpdu_filter': False}, {'interface': 'Ethernet0/2', 'portfast': True, 'bpdu_guard': True, 'root_guard': False, 'loop_guard': False, 'bpdu_filter': False}, {'interface': 'Ethernet0/3', 'portfast': True, 'bpdu_guard': True, 'root_guard': False, 'loop_guard': False, 'bpdu_filter': False}, {'interface': 'Ethernet1/0', 'portfast': True, 'bpdu_guard': True, 'root_guard': False, 'loop_guard': False, 'bpdu_filter': False}, {'interface': 'Ethernet1/1', 'portfast': True, 'bpdu_guard': True, 'root_guard': False, 'loop_guard': False, 'bpdu_filter': False}, {'interface': 'Ethernet1/2', 'portfast': True, 'bpdu_guard': True, 'root_guard': False, 'loop_guard': False, 'bpdu_filter': False}, {'interface': 'Ethernet1/3', 'portfast': True, 'bpdu_guard': True, 'root_guard': False, 'loop_guard': False, 'bpdu_filter': False}]
  - SNMP Configuration Already Compliant | Community Name: MERIDIAN-RO Permission: ro | Community Name: MERIDIAN-RW Permission: rw | SNMP IP: 10.10.10.50 (MERIDIAN-RO)  | Traps: linkup, linkdown, coldstart, warmstart, authentication
  - Syslog Configuration Already Compliant | Facility: local7 | Hosts: {'host': '10.10.10.50', 'port': 514, 'transport': 'udp'} | Hosts: {'host': '10.10.10.51', 'port': 514, 'transport': 'tcp'} | Source Interface: loopback0 | Service Timestamps (msec): True | Severity: informational
-
-Device: HQ-EDGE-1
-Status: FAILED_VALIDATION
-Issues:
- - (Static Routing) Drift: Unexpected Static IP | IP: 8.8.9.0 | Mask: 255.255.255.0
- - (Static Routing) Drift: Unexpected Static IP | IP: 8.8.9.0 | Mask: 255.255.255.0
-Actions Taken:
- - HSRP Configuration Already Compliant | Group: 10 | Interface: GigabitEthernet1.10 | Priority: 110 | VLAN: 10 | Version: 2 | VIP: 192.168.10.1
- - HSRP Configuration Already Compliant | Group: 20 | Interface: GigabitEthernet2.20 | Priority: 100 | VLAN: 20 | Version: 2 | VIP: 192.168.20.1
- - Static Route Configuration Successful | Network Address: 10.20.20.0 | Mask: 255.255.255.0 | AD: 1 | Exit Interface : GigabitEthernet2 | Next Hop IP: 192.16.10.1 | Transport: NETCONF
- - Static Route Configuration Successful | Network Address: 10.30.30.0 | Mask: 255.255.255.0 | AD: 1 | Exit Interface :  | Next Hop IP: 172.16.0.2 | Transport: NETCONF
- - Static Route Configuration Successful | Network Address: 10.40.40.0 | Mask: 255.255.255.0 | AD: 1 | Exit Interface : GigabitEthernet2 | Next Hop IP:  | Transport: NETCONF
- - Static Routing Configuration Post Validation Successful | Route Type: fully_specified | Network Address: 10.20.20.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface: GigabitEthernet2 | Next Hop IP: 192.16.10.1
- - Static Routing Configuration Post Validation Successful | Route Type: recursive | Network Address: 10.30.30.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface:  | Next Hop IP: 172.16.0.2
- - Static Routing Configuration Post Validation Successful | Route Type: directly_connected | Network Address: 10.40.40.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface: GigabitEthernet2 | Next Hop IP: 

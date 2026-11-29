@@ -793,7 +793,7 @@ Uses `nc:operation="remove"` to instruct the NETCONF agent to delete the specifi
 
 #### C. Fully Specified Route Template (`templates/fully_specified_route.j2`) 
 
-![Fully Specified Template](screenshots/template-fully-specified-route-j2.png)
+![Fully Specified Template](screenshots/jinja-2-fully-specified.png)
 
 ```jinja2
 <config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
