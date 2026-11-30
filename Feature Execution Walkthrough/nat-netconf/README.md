@@ -1692,7 +1692,7 @@ To ensure high-speed verification of model-driven address translation pipelines 
 
 The test suite validates XML-to-dictionary deserialization across all four NAT pillars (PAT overload, static 1:1 mappings, dynamic pools, and inside/outside interface designations), boundary defaults, and the complete closed-loop compliance state machine in **under 0.8 seconds across 18 test cases** (0.11s builder + 0.61s compliance).
 
-![Splunk NAT Post-Validation Failed](screenshots/compliance-draw-io.png)
+![Splunk NAT Post-Validation Failed](screenshots/pytests-draw-io.png)
 
 ---
 
