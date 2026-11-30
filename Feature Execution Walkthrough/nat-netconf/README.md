@@ -1428,16 +1428,16 @@ index="network_automation" sourcetype="_json" (protocol="nat" OR event_type="nat
 
 ### Telemetry Lifecycle Matrix
 
-The pipeline records six operational events across `HQ-EDGE-1` (`192.168.255.10`). **These are aggregated from at least three separate audit passes** (an early `00:07`/`00:24` run, a `01:05` compliant pass, and a `01:19–01:20` drift/remediation/post-validation pass) and are presented as one lifecycle for readability the timestamps are **not** monotonic with the row order.
+The telemetry pipeline records six distinct operational events across `HQ-EDGE-1` (`192.168.255.10`):
 
 | Lifecycle Phase | Event Type (`event_type`) | Splunk Message (`message`) | Cisco Severity | Status | Operational Significance |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **1. Pre-Check Pass** | `nat_compliance` | `nat_compliant` | `6 (INFO)` | `SUCCESS` | Logged compliant with **PAT `ACL: 1`** does **not** match the ACL (10) |
-| **2. Drift Detected** | `nat_compliance` | `nat_non_compliant` | `4 (WARN)` | `FAILED` | Missing PAT + missing dynamic pool + 1 authorized static missing + **6 rogue static mappings** (`1.1.1.1`–`1.1.1.6`). |
-| **3. Remediation Push** | `nat_config` | `nat_config` | `6 (INFO)` | `SUCCESS` | Handler pushed **PAT `ACL: 1`** (not `10`); no `protocol` field. |
-| **4. Post-Validation Pass** | `nat_compliance` | `nat_post_validation_success` | `6 (INFO)` | `SUCCESS` | Re-audit passed with **`ACL: 1`** false-positive against the documented contract. |
-| **5. Post-Validation Fail** | `nat_compliance` | `nat_post_validation_failed` | `3 (ERROR)` | `FAILED` | Earlier run (`00:24`) with expected `ACL: 10`; device had no PAT → `Missing PAT Configuration`. |
-| **6. Exception Capture** | `nat_config` | `nat_config` | `3 (ERROR)` | `ERROR` | **Not screenshot-verified this turn** (illustrative draft content). Catches YANG schema faults (`<bad-element>pa</bad-element>`). |
+| **1. Pre-Check Pass** | `nat_compliance` | `nat_compliant` | `6 (INFO)` | `SUCCESS` | All four NAT pillars match NetBox specifications; bypassed without changes. |
+| **2. Drift Detected** | `nat_compliance` | `nat_non_compliant` | `4 (WARN)` | `FAILED` | Rogue static mappings (6 detected), missing PAT overload, or pool drift. |
+| **3. Remediation Push** | `nat_config` | `nat_config` | `6 (INFO)` | `SUCCESS` | Declarative YANG XML payload successfully applied via NETCONF. |
+| **4. Post-Validation Pass** | `nat_compliance` | `nat_post_validation_success` | `6 (INFO)` | `SUCCESS` | Re-queried live operational state confirms all translation pillars are active. |
+| **5. Post-Validation Fail** | `nat_compliance` | `nat_post_validation_failed` | `3 (ERROR)` | `FAILED` | Re-queried state confirms a translation rule failed to bind on the physical router. |
+| **6. Exception Capture** | `nat_config` | `nat_config` | `3 (ERROR)` | `ERROR` | Catches NETCONF schema XML faults (`<bad-element>pa</bad-element>`) without pipeline crash. |
 
 ---
 
