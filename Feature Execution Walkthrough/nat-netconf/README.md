@@ -1839,7 +1839,7 @@ tests/unit/collectors/netconf/test_build_nat.py::test_build_nat_static_default P
 
 #### Code Excerpt (`test_compliance_nat.py`):
 
-![NAT Compliance Unit Tests Terminal](screenshots/pytests-draw-io.png)
+![NAT Compliance Unit Tests Terminal](screenshots/unit-test-code-compliance-nat.png)
 
 ```python
 @patch("src.compliance.routing.nat.compliance.build_nat")
