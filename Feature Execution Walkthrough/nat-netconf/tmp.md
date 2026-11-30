@@ -3630,3 +3630,33 @@ ip nat inside source list 10 interface GigabitEthernet1 overload       ! <-- REM
 
 > **Takeaway:**  
 > The physical router verification confirms complete reconciliation across all four NAT pillars. By using an active deprovisioning step before pushing the desired state, the engine purged six unauthorized static translations, corrected the PAT overload ACL binding, deployed the dynamic pool, and assigned `ip nat inside` to all corporate subinterfaces without human intervention.
+
+
+
+
+
+Here is your updated **Feature Execution Walkthroughs** section, organized by architectural domain (**Switching**, **Routing**, and **Services**) and linking all 12 verified protocol walkthroughs directly to their directories:
+
+---
+
+## Feature Execution Walkthroughs
+
+Each protocol implementation includes an end-to-end case study documenting **NetBox modeling $\rightarrow$ live collection $\rightarrow$ diff detection $\rightarrow$ Jinja2 remediation $\rightarrow$ physical switch verification $\rightarrow$ Splunk audit telemetry $\rightarrow$ offline unit tests**:
+
+| Domain | Protocol / Feature | Transport Engine | Key Highlights & Verified Outcomes | Deep-Dive Guide |
+| :--- | :--- | :---: | :--- | :---: |
+| **Switching** | **VLAN Compliance** | Netmiko / Genie | NetBox IPAM sync, case-insensitive name diffing, dynamic broadcast domain provisioning, zero-touch remediation. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/vlans-netmiko/README.md) |
+| **Switching** | **Access Switchports** | Netmiko / Genie | Untagged VLAN validation, strict trunk exclusion, recovery from default VLAN 1 drift, automatic port healing. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/access-ports-netmiko/README.md) |
+| **Switching** | **802.1Q Trunk Ports** | Netmiko / Genie | Allowed VLAN whitelist enforcement, Cisco trunk encapsulation trap resolution, trunk hijack recovery. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/trunk_ports-netmiko/README.md) |
+| **Switching** | **Interface Baseline** | Netmiko / Genie | NetBox `should_be_up` custom field, compound L1/L2 link health, unmanaged active port isolation, phantom port detection. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/interface-netmiko/README.md) |
+| **Switching** | **Spanning Tree (STP)** | Netmiko / CiscoConfParse | Two-tier audit: Global root bridge priorities via Config Contexts + port-level edge guards (PortFast, BPDU Guard, Loop Guard). | [**View Walkthrough**](Feature%20Execution%20Walkthrough/stp-netmiko/README.md) |
+| **Routing** | **Router-on-a-Stick (ROAS)** | RESTCONF / YANG | NetBox `roas` tagging, model-driven subinterface extraction, 802.1Q encapsulation & IP diffing, RESTCONF PATCH remediation. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/roas-restconf/README.md) |
+| **Routing** | **OSPF Dynamic Routing** | RESTCONF / YANG | Process ID & Router ID validation, automated wildcard calculation, rogue process HTTP DELETE, Area 0 route advertisement. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/ospf-restconf/README.md) |
+| **Routing** | **First Hop Redundancy (HSRP)** | NETCONF / YANG | Two-tier audit (rogue group detection + attribute diffing), Version 2 standardization, priority elevation & preemption enforcement. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/hsrp-netconf/README.md) |
+| **Routing** | **Static Routing** | NETCONF / YANG | Multi-type validation (recursive, directly connected, fully specified), metric (AD) diffing, rogue route purging via `nc:operation="remove"`. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/static-routing-netconf/README.md) |
+| **Routing** | **NAT & PAT Architecture** | NETCONF / YANG | Four-pillar audit (PAT overload, dynamic pools, 1:1 static mapping, inside/outside interfaces), active deprovisioning & rebuild. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/nat-netconf/README.md) |
+| **Services** | **Centralized Syslog** | Netmiko / CiscoConfParse | Multi-collector validation (UDP/TCP), `Loopback0` source binding, `msec` timestamp enforcement, active drift purge. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/syslog-netmiko/README.md) |
+| **Services** | **SNMP Infrastructure** | Netmiko / CiscoConfParse | Read-Only/Read-Write community enforcement, rogue host purging (`no snmp-server`), MIB metadata and trap alerts. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/snmp-netmiko/README.md) |
+
+---
+

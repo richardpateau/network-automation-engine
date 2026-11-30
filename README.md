@@ -8,10 +8,15 @@
 
 An enterprise-grade, closed-loop network compliance and automated remediation framework. The engine continuously reconciles multi-vendor network devices against **NetBox (Single Source of Truth)**, identifies configuration drift, enforces declarative **Jinja2** policies with built-in **Dry-Run safety gates**, performs automated **post-remediation verification**, and streams real-time JSON audit events to **Splunk**.
 
-![Network Automation Architecture Diagram](docs/images/automation_diagram.png)
-
 ---
 
+## Architecture & Closed-Loop Lifecycle
+
+The engine operates on a deterministic, closed-loop reconciliation cycle:
+
+![NAT Compliance Unit Tests Terminal](screenshots/read-me-draw-io.png)
+
+---
 
 ## Feature Execution Walkthroughs
 
@@ -32,54 +37,6 @@ Each protocol implementation includes an end-to-end case study documenting **Net
 | **Services** | **Centralized Syslog** | Netmiko / CiscoConfParse | Multi-collector validation (UDP/TCP), `Loopback0` source binding, `msec` timestamp enforcement, active drift purge. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/syslog-netmiko/README.md) |
 | **Services** | **SNMP Infrastructure** | Netmiko / CiscoConfParse | Read-Only/Read-Write community enforcement, rogue host purging (`no snmp-server`), MIB metadata and trap alerts. | [**View Walkthrough**](Feature%20Execution%20Walkthrough/snmp-netmiko/README.md) |
 
----
-
-## Architecture & Closed-Loop Lifecycle
-
-The engine operates on a deterministic, closed-loop reconciliation cycle:
-
-```
-[ NetBox (Source of Truth) ]             [ Live Network Infrastructure ]
-  • IPAM / VLANs / Prefixes                • Cisco IOS-XE Switches / Routers
-  • Device Interfaces & Custom Fields      • Operational Data (Show Commands)
-  • Local Config Contexts                  • Running Configurations
-             │                                         │
-             ▼ (REST API Ingestion)                    ▼ (Netmiko / NETCONF / RESTCONF)
-     [ Desired State ]                         [ Observed State ]
-             │                                         │
-             └───────────────────┬─────────────────────┘
-                                 ▼
-                    [ Compliance Diff Engine ]
-                      ├── Rule Validation Gates
-                      ├── Set & Attribute Diffing
-                      └── Drift Identification
-                                 │
-                ┌────────────────┴────────────────┐
-                ▼                                 ▼
-        [ State Compliant ]              [ Drift Detected ]
-                │                                 │
-                │                                 ▼
-                │                    [ Pre-Flight DRY_RUN Gate ]
-                │                    ├── True: Log preview & skip push
-                │                    └── False: Execute Remediation
-                │                                 │
-                │                                 ▼
-                │                    [ Jinja2 Remediation Push ]
-                │                    ├── Interface Defaulting / Purge
-                │                    └── Netmiko atomic send_config_set
-                │                                 │
-                │                                 ▼
-                │                    [ Closed-Loop Post-Validation ]
-                │                    ├── Re-collect operational state
-                │                    └── Assert 100% compliance
-                │                                 │
-                └────────────────┬────────────────┘
-                                 ▼
-                [ Auditing & Telemetry Dispatcher ]
-                  ├── Splunk HEC Streamer (Real-time JSON events)
-                  ├── JSON Report (`final_compliance_report.json`)
-                  └── Technical Report (`network_compliance_report.txt`)
-```
 
 ---
 
