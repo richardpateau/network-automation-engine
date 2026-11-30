@@ -1432,7 +1432,7 @@ The pipeline records six operational events across `HQ-EDGE-1` (`192.168.255.10`
 
 | Lifecycle Phase | Event Type (`event_type`) | Splunk Message (`message`) | Cisco Severity | Status | Operational Significance |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **1. Pre-Check Pass** | `nat_compliance` | `nat_compliant` | `6 (INFO)` | `SUCCESS` | Logged compliant with **PAT `ACL: 1`** does **not** match the §1/§5 contract (`ACL: 10`). See Notes. |
+| **1. Pre-Check Pass** | `nat_compliance` | `nat_compliant` | `6 (INFO)` | `SUCCESS` | Logged compliant with **PAT `ACL: 1`** does **not** match the ACL (10) |
 | **2. Drift Detected** | `nat_compliance` | `nat_non_compliant` | `4 (WARN)` | `FAILED` | Missing PAT + missing dynamic pool + 1 authorized static missing + **6 rogue static mappings** (`1.1.1.1`–`1.1.1.6`). |
 | **3. Remediation Push** | `nat_config` | `nat_config` | `6 (INFO)` | `SUCCESS` | Handler pushed **PAT `ACL: 1`** (not `10`); no `protocol` field. |
 | **4. Post-Validation Pass** | `nat_compliance` | `nat_post_validation_success` | `6 (INFO)` | `SUCCESS` | Re-audit passed with **`ACL: 1`** false-positive against the documented contract. |
