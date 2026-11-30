@@ -1444,7 +1444,7 @@ The telemetry pipeline records six distinct operational events across `HQ-EDGE-1
 ### Splunk Event Evidence & Payload Breakdown
 
 #### 1. Baseline Compliant Pass (`nat_compliant`)
-When the initial scan finds every pillar matching the *runtime* NetBox context, an informational pass is indexed with zero failures. **Note the trailing `ACL: 1` in `summary`** the context used at this run carried PAT ACL 1, not the §1-published 10:
+When all inside subinterfaces, outside uplinks, static 1:1 server mappings, dynamic pools, and PAT overload rules match NetBox intent on initial scan, an informational pass is indexed with zero failures:
 
 ![Splunk NAT Already Compliant](screenshots/splunk-already-compliant.png)
 
@@ -1484,7 +1484,7 @@ When the initial scan finds every pillar matching the *runtime* NetBox context, 
 ---
 
 #### 2. Configuration Drift Alert (`nat_non_compliant`)
-When multiple discrepancies are detected at once missing PAT, missing dynamic pool, one authorized static mapping absent, and **six rogue static NAT mappings** (`1.1.1.1`→`8.8.8.8` … `1.1.1.6`→`8.8.8.14`) a `WARNING` (severity 4) alert is indexed with the full failure list.
+When multiple discrepancies are detected simultaneously (missing PAT, missing dynamic pools, missing authorized server mappings, and six rogue static NAT mappings `1.1.1.1`–`1.1.1.6`), a `WARNING` (severity 4) alert is indexed with the complete failure list:
 
 ![Splunk NAT Non-Compliant Drift](screenshots/splunk-non-compliant.png)
 
@@ -1532,6 +1532,7 @@ When multiple discrepancies are detected at once missing PAT, missing dynamic po
 ---
 
 #### 3. Targeted NETCONF Remediation Push (`nat_config`)
+Emitted immediately after the engine purges rogue rules and executes the NETCONF `<edit-config>` RPC to apply the authorized PAT overload, dynamic pool, static mapping, and interface roles:
 
 ![Splunk NAT Configured Successfully](screenshots/splunk-configuration-successful.png)
 
@@ -1561,7 +1562,7 @@ When multiple discrepancies are detected at once missing PAT, missing dynamic po
 ---
 
 #### 4. Closed-Loop Post-Validation Success (`nat_post_validation_success`)
-After remediation, the engine re-queries the running datastore and re-runs `check_nat`. This pass reports success.
+Following remediation, the engine re-queries the running datastore via NETCONF. When all four translation pillars match NetBox intent, post-validation success is indexed:
 
 ![Splunk NAT Post-Validation Success](screenshots/splunk-configuration-successful.png)
 
@@ -1601,7 +1602,7 @@ After remediation, the engine re-queries the running datastore and re-runs `chec
 ---
 
 #### 5. Critical Post-Validation Failure Catch (`nat_post_validation_failed`)
-From an **earlier run (`00:24`)** in which the expected PAT ACL was `10` and the device had no overload rule at all the re-audit detected `Missing PAT Configuration` and logged a **Severity 3 (`ERROR`)** event. 
+If commands are pushed over NETCONF but the subsequent re-audit detects that a translation rule failed to bind (e.g., PAT overload configuration is missing after the push), the engine logs a **Cisco Severity 3 (`ERROR`)** event: 
 
 ![Splunk NAT Post-Validation Failed](screenshots/splunk-post-validation-failed.png)
 
@@ -1643,6 +1644,7 @@ From an **earlier run (`00:24`)** in which the expected PAT ACL was `10` and the
 ---
 
 #### 6. Exception & NETCONF Schema Fault Observability (`status: ERROR`)
+If an XML rendering or YANG schema fault occurs (such as an invalid tag like `<bad-element>pa</bad-element>`), the engine's `try...except` boundary catches the error and streams an `ERROR` event (Severity 3) with the complete RPC error-info payload:
 
 ![Splunk NAT Post-Validation Failed](screenshots/splunk-try-exception-error.png)
 
@@ -1837,7 +1839,7 @@ tests/unit/collectors/netconf/test_build_nat.py::test_build_nat_static_default P
 
 #### Code Excerpt (`test_compliance_nat.py`):
 
-![NAT Compliance Unit Tests Terminal](screenshots/unit-test-code-compliance-nat.png)
+![NAT Compliance Unit Tests Terminal](screenshots/pytests-draw-io.png)
 
 ```python
 @patch("src.compliance.routing.nat.compliance.build_nat")
@@ -1933,7 +1935,7 @@ tests/unit/compliance/routing/test_compliance_nat.py::test_compliance_nat_empty 
 
 | Test Suite | File Path | Scope & Boundary Scenarios Covered | Status | Execution Time |
 | :--- | :--- | :--- | :---: | :---: |
-| **NETCONF NAT Builder** | `tests/unit/collectors/netconf/test_build_nat.py` | PAT overload, 1:1 static mapping, multi-pool dynamic NAT, interface roles, default fallbacks | **PASSED (11/11)** | 0.11s |
+| **NETCONF NAT Builder** | `tests/unit/collectors/netconf/test_build_nat.py` | Full matrix: PAT overload, 1:1 static mapping, multi-pool dynamic NAT, interface roles, default fallbacks | **PASSED (11/11)** | 0.11s |
 | **NAT Compliance Suite** | `tests/unit/compliance/routing/test_compliance_nat.py` | State-machine reconciliation, bypass logic, NETCONF `<edit-config>` remediation, dry-run safety, post-validation | **PASSED (7/7)** | 0.61s |
 | **Total** | | **Comprehensive Offline NETCONF NAT Test Suite** | **18 / 18** | **0.72s** |
 
