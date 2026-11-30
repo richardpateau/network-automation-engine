@@ -1,37 +1,3 @@
-Here’s a clean **Table of Contents** with working Markdown anchor links for the NAT & PAT Compliance document:
-
-```markdown
-### Table of Contents
-
-- [1. Intended State: NetBox Source of Truth (NAT & PAT Architecture)](#1-intended-state-netbox-source-of-truth-nat--pat-architecture)
-- [2. Live Device State Collection & NETCONF Parsing (NAT / PAT)](#2-live-device-state-collection--netconf-parsing-nat--pat)
-- [3. NAT & PAT Compliance Diff Engine & Drift Detection](#3-nat--pat-compliance-diff-engine--drift-detection)
-- [4. Configuration Remediation](#4-configuration-remediation)
-- [5. Safe Change Management: Dry-Run Mode](#5-safe-change-management-dry-run-mode)
-- [6. Post-Remediation Validation & Physical Device Proof](#6-post-remediation-validation--physical-device-proof)
-- [7. Audit Logging & Splunk Telemetry Pipeline (NAT & PAT Architecture via NETCONF)](#7-audit-logging--splunk-telemetry-pipeline-nat--pat-architecture-via-netconf)
-- [8. Automated Unit Testing & CI/CD Validation (NAT & PAT via NETCONF)](#8-automated-unit-testing--cicd-validation-nat--pat-via-netconf)
-```
-
-These anchors work with GitHub, MkDocs, VS Code, and most other Markdown renderers.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # NAT & PAT Compliance & NETCONF Remediation
 
 ## Overview
