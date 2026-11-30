@@ -308,7 +308,7 @@ To verify that `build_nat()` extracts each NAT mode accurately from live network
 
 #### Case A: Port Address Translation (PAT / Overload)
 
-An out-of-band configuration was applied to test interface overload mapping (shot 2):
+An out-of-band configuration was applied to test interface overload mapping:
 
 ![Cisco Console PAT Overload Config](screenshots/print-build-pat-test-configuration.png)
 
@@ -318,7 +318,7 @@ EDGE-1(config)#end
 *Nov 29 13:35:03.522: %SYS-5-CONFIG_I: Configured from console by console
 ```
 
-#### Normalized Builder Output (shot 1):
+#### Normalized Builder Output:
 `build_nat()` identified the `overload` keyword inside the interface block, extracted ACL `"1"`, and set `pat.interface` to `GigabitEthernet1` (the PAT binding). Separately, the interface-level traversal found `ip nat outside` on `gigabitethernet2` (not on the PAT interface):
 
 ![Terminal NAT PAT Builder Output](screenshots/print-build-pat.png)
@@ -345,7 +345,7 @@ EDGE-1(config)#end
 
 #### Case B: Dynamic NAT Pool & ACL Binding
 
-A dynamic pool was created and bound to an access list (shot 4):
+A dynamic pool was created and bound to an access list:
 
 ![Cisco Console Dynamic NAT Pool Config](screenshots/print-build-nat-dynamic-nat-test-config.png)
 
@@ -355,7 +355,7 @@ ip nat pool TEST-POOL 8.8.8.1 8.8.8.8 netmask 255.255.255.0
 ip nat inside source list 1 pool TEST-POOL
 ```
 
-#### Normalized Builder Output (shot 3):
+#### Normalized Builder Output:
 The builder correlated the pool definition (`temp_pool`) with the source-list binding, producing a fully resolved dynamic NAT entry with lowercased `pool_name`:
 
 ![Terminal NAT Dynamic Pool Builder Output](screenshots/print-build-nat-dynmic-nat.png)
@@ -390,7 +390,7 @@ A static translation was configured on the CLI:
 
 ![Terminal NAT Static Builder Output](screenshots/print-build-test-configuration-static.png)
 
-#### Normalized Builder Output (shot 5):
+#### Normalized Builder Output:
 `build_nat()` parsed the `nat-static-transport-list` structure and extracted the inside-local / inside-global IP pair:
 
 ![Terminal NAT Static Builder Output](screenshots/print-build-static-nat.png)
@@ -460,7 +460,7 @@ The `check_nat()` diff engine independently evaluates all four address translati
 ![NAT Check Code Part 1](screenshots/code-check-pat.png)
 
 **Check NAT Interfaces**
-**
+
 ![NAT Check Code Part 1](screenshots/code-check-interfaces.png)
 
 ```python
@@ -1231,9 +1231,9 @@ When `DRY_RUN = True`:
 
 During dry-run execution on `HQ-EDGE-1`, the engine previews the planned deployment across all four NAT pillars. 
 
-![Dynamic NAT Template](screenshots/dry-run-would-configure-dynamic-nat.png)
-
 ![Dynamic NAT Template](screenshots/dry-run-would-configure-nat-interfaces.png)
+
+![Dynamic NAT Template](screenshots/dry-run-would-configure-dynamic-nat.png)
 
 ```json
 {
@@ -1260,6 +1260,8 @@ After live remediation commands are dispatched via NETCONF, the engine initiates
 1. It re-collects live device operational state over NETCONF (`collect_netconf_state(sesh, log)`).
 2. It re-normalizes the translation state through `build_nat(new_state)`.
 3. It re-evaluates `check_nat(exp_nat, new_nat)` to confirm that all four NAT pillars match NetBox intent on physical hardware.
+
+![Dynamic NAT Template](screenshots/closed-loop-diagram-draw-io.png)
 
 ### Post-Validation Compliance Artifact (`final_compliance_report.json`)
 
@@ -1350,7 +1352,7 @@ ip nat inside source static 1.1.1.6 8.8.8.14
 EDGE-1#
 ```
 
-The corporate subinterfaces carried no NAT role directives:
+The router's subinterfaces carried no NAT role directives:
 
 ![Running Config Before Remediation Subinterfaces](screenshots/live-config-before-interfaces.png)
 
@@ -1371,7 +1373,7 @@ interface GigabitEthernet2.60
 
 #### 3. Device State: AFTER Automated Remediation (`EDGE-1`)
 
-Following the NETCONF deprovision → wipe → rebuild sequence, the final `sh run | section nat` (shot 1; repeated verbatim at the tail of shot 4):
+Following the NETCONF deprovision → wipe → rebuild sequence, the final `sh run | section nat`:
 
 ![Running Config After Remediation EDGE-1 NAT Section](screenshots/live-config-after.png)
 
@@ -1396,10 +1398,6 @@ EDGE-1#
 #### 4. Visual Configuration Diff
 
 ```diff
-! ==============================================================================
-! ROUTER RUNNING CONFIGURATION DIFF: EDGE-1 (NAT & PAT Architecture)
-! ==============================================================================
-
  ip nat outside
 + ip nat inside
 + ip nat inside
@@ -1434,12 +1432,12 @@ The pipeline records six operational events across `HQ-EDGE-1` (`192.168.255.10`
 
 | Lifecycle Phase | Event Type (`event_type`) | Splunk Message (`message`) | Cisco Severity | Status | Operational Significance |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **1. Pre-Check Pass** | `nat_compliance` | `nat_compliant` | `6 (INFO)` | `SUCCESS` | ⚠️ Logged compliant with **PAT `ACL: 1`** does **not** match the §1/§5 contract (`ACL: 10`). See Notes. |
+| **1. Pre-Check Pass** | `nat_compliance` | `nat_compliant` | `6 (INFO)` | `SUCCESS` | Logged compliant with **PAT `ACL: 1`** does **not** match the §1/§5 contract (`ACL: 10`). See Notes. |
 | **2. Drift Detected** | `nat_compliance` | `nat_non_compliant` | `4 (WARN)` | `FAILED` | Missing PAT + missing dynamic pool + 1 authorized static missing + **6 rogue static mappings** (`1.1.1.1`–`1.1.1.6`). |
-| **3. Remediation Push** | `nat_config` | `nat_config` | `6 (INFO)` | `SUCCESS` | ⚠️ Handler pushed **PAT `ACL: 1`** (not `10`); no `protocol` field. |
-| **4. Post-Validation Pass** | `nat_compliance` | `nat_post_validation_success` | `6 (INFO)` | `SUCCESS` | ⚠️ Re-audit passed with **`ACL: 1`** false-positive against the documented contract. |
+| **3. Remediation Push** | `nat_config` | `nat_config` | `6 (INFO)` | `SUCCESS` | Handler pushed **PAT `ACL: 1`** (not `10`); no `protocol` field. |
+| **4. Post-Validation Pass** | `nat_compliance` | `nat_post_validation_success` | `6 (INFO)` | `SUCCESS` | Re-audit passed with **`ACL: 1`** false-positive against the documented contract. |
 | **5. Post-Validation Fail** | `nat_compliance` | `nat_post_validation_failed` | `3 (ERROR)` | `FAILED` | Earlier run (`00:24`) with expected `ACL: 10`; device had no PAT → `Missing PAT Configuration`. |
-| **6. Exception Capture** | `nat_config` | `nat_config` | `3 (ERROR)` | `ERROR` | ⚠️ **Not screenshot-verified this turn** (illustrative draft content). Catches YANG schema faults (`<bad-element>pa</bad-element>`). |
+| **6. Exception Capture** | `nat_config` | `nat_config` | `3 (ERROR)` | `ERROR` | **Not screenshot-verified this turn** (illustrative draft content). Catches YANG schema faults (`<bad-element>pa</bad-element>`). |
 
 ---
 
