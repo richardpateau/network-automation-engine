@@ -257,6 +257,339 @@ Every event includes:
 
 ---
 
+## Deterministic Pipeline Engine & Dependency Resolution
+
+In production network automation, executing compliance checks in arbitrary or alphabetical order causes false-positive failures and operational race conditions. For example:
+* An **access port** cannot be validated or assigned before the underlying **VLAN** exists in the database.
+* An **EtherChannel port-channel** must be established before **Spanning Tree (STP)** calculates loop prevention.
+* A **Router-on-a-Stick (ROAS)** subinterface must exist before **HSRP** or **OSPF** can bind to it.
+* **DHCP Snooping** must be operational before **Dynamic ARP Inspection (DAI)** can inspect bindings.
+
+To solve this, the engine implements a **Directed Acyclic Graph (DAG) dependency resolver** and an intelligent pipeline runner (`src/pipeline/`).
+
+```
+                              [ NetBox Ingested Context ]
+                                           │
+                                           ▼
+                            [ resolve_pipeline(PIPELINE) ]
+                             Topological Sort via Recursive DFS
+                             Detects Cycles & Redundant Dependencies
+                                           │
+                                           ▼
+                             [ Deterministic Order List ]
+                                           │
+                    ┌──────────────────────┴──────────────────────┐
+                    ▼                                             ▼
+          [ Feature Loop ]                               [ Role Filter ]
+          Iterates through ordered features              Checks device_role in allowed_roles
+                    │                                             │
+                    └──────────────────────┬──────────────────────┘
+                                           │
+                                           ▼
+                            [ has_expected_config() ]
+                             Context-Aware Safety Gate
+                             Skips features without desired state
+                                           │
+                                           ▼
+                            [ Isolated Try/Except Execution ]
+                             Executes compliance_function()
+                             Captures exceptions into critical_issues
+```
+
+---
+
+### 1. Dependency Resolution & Topological Sort (`resolve_pipeline`)
+
+The dependency resolver in `src/pipeline/resolver.py` takes the declarative `PIPELINE` registry and performs a **topological sort** using a recursive Depth-First Search (DFS). 
+
+It tracks nodes using `visiting` and `visited` sets, guaranteeing a mathematically sound execution order and raising an immediate exception if a circular dependency is detected:
+
+```python
+def resolve_pipeline(pipeline):
+
+    ordered = []
+    visited = set()
+    visiting = set()
+
+    def visit(feature):
+
+        if feature in visiting:
+            raise Exception(
+                f"Redundant dependency detected: {feature}"
+            )
+
+        if feature in visited:
+            return
+
+        visiting.add(feature)
+
+        for dep in pipeline[feature]["depends_on"]:
+            visit(dep)
+
+        visiting.remove(feature)
+
+        visited.add(feature)
+
+        ordered.append(feature)
+
+    for feature in pipeline:
+        visit(feature)
+
+    return ordered
+```
+
+---
+
+### 2. Network Feature Dependency Hierarchy (DAG)
+
+The topological sort compiles the `depends_on` definitions from the `PIPELINE` registry into a deterministic sequence across switching, routing, security, and services:
+
+```
+[ Layer 2 Base ]            vlans
+                              │
+             ┌────────────────┴────────────────┐
+             ▼                                 ▼
+        interfaces                        trunk_ports
+             │                                 │
+             ├─────────────────┬───────────────┘
+             ▼                 ▼
+        access_ports      etherchannel
+             │                 │
+             ├────────────┐    └───────────────┬────────────────┐
+             ▼            ▼                    ▼                ▼
+       port_security  dhcp_snooping           stp        stp_interfaces
+                          │
+                          ▼
+                         dai
+
+[ Layer 3 Routing ]  interfaces ──► static_routes
+                          │
+             vlans + interfaces ──► roas
+                                      │
+                      ┌───────────────┼───────────────┐
+                      ▼               ▼               ▼
+                     hsrp            ospf            nat
+
+[ Services ]         interfaces ──► [ cdp | dhcp | ntp | snmp | syslog ]
+```
+
+---
+
+### 3. Context-Aware Execution Gating (`has_expected_config`)
+
+Network devices vary in role; an access switch does not require OSPF, while a core router does not run Port Security. 
+
+The `has_expected_config()` function in `src/pipeline/runner.py` inspects the device context before execution. If NetBox does not contain expected configuration for a protocol, the pipeline cleanly bypasses the check without executing unnecessary SSH/RESTCONF calls or raising false alerts:
+
+```python
+def has_expected_config(feature, context):
+
+
+    value = context.get(feature)
+
+    if feature in {
+        "vlans",
+        "access_ports",
+        "trunk_ports",
+        "roas",
+        "hsrp",
+        "ospf",
+        "static_routes",
+    }:
+        return bool(value)
+
+    # Interfaces: an interface name alone is not sufficient.
+    if feature == "interfaces":
+        return any(
+            bool(item.get("description"))
+            or item.get("should_be_up") not in ("", None)
+            or any(item.get("stp", {}).values())
+            for item in (value or [])
+        )
+
+    if feature == "etherchannel":
+        return bool(value.get("enabled")) or bool(value.get("groups"))
+
+    if feature == "stp":
+        return bool(value.get("mode")) or bool(value.get("vlan_priorities"))
+
+    if feature == "nat":
+        return any([
+            bool(value.get("dynamic")),
+            bool(value.get("static")),
+            bool(value.get("pat")),
+            bool(value.get("interfaces", {}).get("inside")),
+            bool(value.get("interfaces", {}).get("outside")),
+        ])
+
+    if feature == "dhcp_snooping":
+        return any([
+            bool(value.get("enabled_vlans")),
+            bool(value.get("interfaces")),
+            bool(value.get("option82")),
+        ])
+
+    if feature == "dai":
+        return any([
+            bool(value.get("enabled_vlans")),
+            bool(value.get("interfaces")),
+            bool(value.get("log_buffer")),
+        ])
+
+    if feature == "port_security":
+        return bool(value.get("interfaces"))
+
+    if feature == "dhcp":
+        return any([
+            bool(value.get("excluded_addresses")),
+            bool(value.get("pools")),
+            bool(value.get("helper", {}).get("interfaces")),
+        ])
+
+    if feature == "ntp":
+        return bool(value.get("keys")) or bool(value.get("servers"))
+
+    if feature == "snmp":
+        return any([
+            bool(value.get("communities")),
+            bool(value.get("hosts")),
+            bool(value.get("traps")),
+            bool(value.get("location")),
+            bool(value.get("contact")),
+        ])
+
+    if feature == "syslog":
+        return any([
+            bool(value.get("hosts")),
+            bool(value.get("facility")),
+            bool(value.get("trap_level")),
+            bool(value.get("source_interface")),
+            bool(value.get("timestamps")),
+        ])
+
+    if feature == "cdp":
+        return any([
+            bool(value.get("enabled")),
+            bool(value.get("timer")),
+            bool(value.get("holdtime")),
+            bool(value.get("interfaces")),
+        ])
+
+    return bool(value)
+```
+
+---
+
+### 4. Pipeline Execution & Role Filtering (`run_pipeline`)
+
+The `run_pipeline()` runner coordinates execution per device:
+1. **Topological Ordering:** Computes the execution order via `resolve_pipeline(pipeline)`.
+2. **Device Role Filtering:** Validates that the device's role (e.g., `access_switch`, `core_switch`, `edge_router`) is authorized under `feature_config["device_roles"]`.
+3. **Context Validation:** Confirms that expected data exists using `has_expected_config()`.
+4. **Fault Isolation:** Wraps each feature in an isolated `try...except` block, ensuring that if a single compliance check fails unexpectedly, the exception is logged to Splunk, recorded under `critical_issues`, and the pipeline safely proceeds to audit remaining features.
+
+```python
+def run_pipeline(
+    pipeline,
+    context,
+    session,
+    device_state,
+    device_result,
+    log,
+    device_ip,
+    transport,
+    device_role
+):
+    order = resolve_pipeline(pipeline)
+
+    if context is None:
+        context = {}
+
+    device_role = str(device_role).lower().strip()
+
+    for feature in order:
+
+        feature_config = pipeline[feature]
+        context_key = feature_config.get("context_key", feature)
+
+        allowed_roles = feature_config.get("device_roles")
+
+        if allowed_roles and device_role not in allowed_roles:
+            log.debug(
+                "Skipping feature | %s | Device role '%s' not in allowed roles %s",
+                feature,
+                device_role,
+                allowed_roles
+            )
+            continue
+
+        if not has_expected_config(context_key, context):
+            log.debug(
+                "Skipping feature | %s | No expected configuration",
+                feature
+            )
+            continue
+
+        compliance_function = feature_config["function"]
+
+        try:
+            compliance_function(
+                session,
+                device_ip,
+                context,
+                device_state,
+                device_result,
+                log,
+                transport,
+
+            )
+
+        except Exception as e:
+            log.exception(
+                "Pipeline failed | %s | %s",
+                feature,
+                e
+            )
+
+            device_result["critical_issues"].append(
+                f"{feature} pipeline failure"
+            )
+
+    return device_result
+```
+
+---
+
+### 5. Master Feature Pipeline Registry
+
+The complete pipeline registry defines dependencies, data context keys, transport mechanisms, and target device roles across 20 distinct protocol modules:
+
+| Feature Key | Compliance Function | Dependencies (`depends_on`) | Context Key | Transport | Authorized Device Roles |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| **`vlans`** | `compliance_vlans` | *(None)* | `vlans` | NETMIKO | `access_switch`, `core_switch` |
+| **`interfaces`** | `compliance_interface` | `vlans` | `interfaces` | NETMIKO | `access_switch`, `core_switch` |
+| **`access_ports`** | `compliance_access` | `vlans`, `interfaces` | `access_ports` | NETMIKO | `access_switch`, `core_switch` |
+| **`trunk_ports`** | `compliance_trunk` | `vlans`, `interfaces` | `trunk_ports` | NETMIKO | *(All Switches)* |
+| **`etherchannel`** | `compliance_etherchannel` | `vlans`, `interfaces`, `trunk_ports` | `etherchannel` | NETMIKO | `access_switch`, `core_switch` |
+| **`stp`** | `compliance_stp_global` | `vlans`, `etherchannel` | `stp` | NETMIKO | `access_switch`, `core_switch` |
+| **`stp_interfaces`** | `compliance_stp_interfaces` | `vlans`, `etherchannel` | `interfaces` | NETMIKO | `access_switch`, `core_switch` |
+| **`roas`** | `compliance_roas` | `vlans`, `interfaces` | `roas` | RESTCONF | `edge_router` |
+| **`hsrp`** | `compliance_hsrp` | `roas` | `hsrp` | NETCONF | `edge_router` |
+| **`ospf`** | `compliance_ospf` | `roas` | `ospf` | RESTCONF | `edge_router` |
+| **`static_routes`** | `compliance_static` | `interfaces` | `static_routes` | NETCONF | `edge_router` |
+| **`nat`** | `compliance_nat` | `interfaces`, `roas` | `nat` | NETMIKO | `edge_router` |
+| **`dhcp_snooping`** | `compliance_snooping` | `vlans`, `access_ports`, `trunk_ports` | `dhcp_snooping` | NETMIKO | *(All Switches)* |
+| **`dai`** | `compliance_dai` | `dhcp_snooping` | `dai` | NETMIKO | *(All Switches)* |
+| **`port_security`** | `compliance_port_security` | `access_ports` | `port_security` | NETMIKO | *(All Switches)* |
+| **`dhcp`** | `compliance_dhcp` | `interfaces`, `roas` | `dhcp` | NETCONF | *(Routers/Switches)* |
+| **`ntp`** | `compliance_ntp` | `interfaces` | `ntp` | NETCONF | `edge_router` |
+| **`snmp`** | `compliance_snmp` | `interfaces` | `snmp` | *(Multi)* | *(All Devices)* |
+| **`syslog`** | `compliance_syslog` | `interfaces` | `syslog` | *(Multi)* | *(All Devices)* |
+| **`cdp`** | `compliance_cdp` | `interfaces` | `cdp` | NETMIKO | *(All Devices)* |
+
+---
+
+
 ## Repository Layout
 
 ```
