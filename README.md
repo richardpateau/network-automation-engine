@@ -14,7 +14,7 @@ An enterprise-grade, closed-loop network compliance and automated remediation fr
 
 The engine operates on a deterministic, closed-loop reconciliation cycle:
 
-![NAT Compliance Unit Tests Terminal](screenshots/read-me-draw-io.png)
+![NAT Compliance Unit Tests Terminal](read-me-draw-io.png)
 
 ---
 
