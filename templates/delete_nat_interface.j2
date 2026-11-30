@@ -1,0 +1,12 @@
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+    <interface>
+      <{{ interface_type }}>
+        <name>{{ interface_num }}</name>
+        <ip>
+          <nat xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-nat" operation="remove"/>
+        </ip>
+      </{{ interface_type }}>
+    </interface>
+  </native>
+</config>

@@ -1,8 +1,10 @@
+from src.utils.helpers import normalize_to_list
+import json
 def check_nat(expected_nat, actual_config):
     failures = []
     if expected_nat.get("pat"):
         if not actual_config.get("pat"):
-            failures.append(f"(NAT) Configuration Drift: Missing PAT")
+            failures.append(f"Missing PAT Configuration")
         else:
             exp_pat = expected_nat.get("pat", {})
             act_pat = actual_config.get("pat", {})
@@ -28,13 +30,11 @@ def check_nat(expected_nat, actual_config):
         if actual_config.get("pat"):
             failures.append(f"(PAT) Configuration Drift | Unexpected PAT Configuration")
     if expected_nat.get("static"):
-        if not actual_config.get("static"):
-            failures.append(f"(NAT) Configuration Drift: Missing Static Mapping")
         exp_static = expected_nat.get("static", [])
         act_static = actual_config.get("static", [])
 
-        exp_set = {(s["inside_ip"], s["outside_ip"]) for s in exp_static}
-        act_set = {(s["inside_ip"], s["outside_ip"]) for s in act_static}
+        exp_set = {(s["inside_local"], s["inside_global"]) for s in exp_static}
+        act_set = {(s["inside_local"], s["inside_global"]) for s in act_static}
 
         missing = exp_set - act_set
         extra = act_set - exp_set
@@ -56,18 +56,23 @@ def check_nat(expected_nat, actual_config):
             )
     if expected_nat.get("dynamic"):
         if not actual_config.get("dynamic"):
+            dynamic_rules = " | ".join(
+                f"ACL {e['acl']} | Pool {e['pool_name']} | {e['start_ip']} - {e['end_ip']} | Mask: {e['mask']}"
+                for e in normalize_to_list(expected_nat.get("dynamic", []))
+            )
+
             failures.append(
-                f"(NAT) Configuration Drift: Missing Dynamic NAT Configuration"
+                f"(NAT) Missing Dynamic NAT Configuration | {dynamic_rules}"
             )
             return False, failures
         else:
             exp_dynamic = expected_nat.get("dynamic", [])
             act_dynamic = actual_config.get("dynamic", [])
 
-            exp_set = {e["pool_name"]: e for e in exp_dynamic}
-            act_set = {a["pool_name"]: a for a in act_dynamic}
+            exp_set = {e["pool_name"].lower(): e for e in exp_dynamic}
+            act_set = {a["pool_name"].lower(): a for a in act_dynamic}
             for p_name, p_values in exp_set.items():
-                actual = act_set.get(p_name)
+                actual = act_set.get(p_name.lower())
                 if not actual:
                     failures.append(
                         f"(Dynamic NAT) Expected Pool Not Found on Device | "

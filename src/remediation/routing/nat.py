@@ -2,15 +2,17 @@ import re
 from src.core.settings import DRY_RUN
 from src.core.enums import StepStatus, OperationalStatus
 from src.remediation.template_env import template_env
+from ncclient import manager, xml_
+from src.utils.helpers import safe_int, normalize_to_list, is_ip_address
 
-
-def configure_nat(session, nat_data, log):
+def configure_nat(session, nat_data, device_ip, transport, act_nat, log):
     dynamic = nat_data.get("dynamic", [])
     pat = nat_data.get("pat", {})
     static = nat_data.get("static", [])
     nat_interfaces = nat_data.get("interfaces", {})
     inside_list = nat_interfaces.get("inside", [])
     outside_list = nat_interfaces.get("outside", [])
+    save_rpc = '<save-config xmlns="http://cisco.com/yang/cisco-ia"/>'
     interface_log = (
         f"Interfaces | "
         f"Inside: {','.join(inside_list)} | "
@@ -45,17 +47,18 @@ def configure_nat(session, nat_data, log):
     if static:
         static_log = " | ".join(
             f"Static NAT | "
-            f"Inside Local: {s.get('inside_ip')} | "
-            f"Outside Global: {s.get('outside_ip')}"
+            f"Inside Local: {s.get('inside_local')} | "
+            f"Outside Global: {s.get('inside_global')}"
             for s in static
         )
         log_parts.append(static_log)
     nat_log = " | ".join(log_parts) if log_parts else "No NAT Configuration"
     try:
-        template_dynamic = template_env.get_template("NAT_POOL_NC.j2")
-        template_pat = template_env.get_template("PAT_NC.j2")
-        template_static = template_env.get_template("NAT_STATIC_NC.j2")
-        template_interface = template_env.get_template("NAT_INT_NC.j2")
+        template_dynamic = template_env.get_template("dynamic_nat.j2")
+        template_pat = template_env.get_template("pat.j2")
+        template_static = template_env.get_template("static_nat.j2")
+        template_interface = template_env.get_template("nat_interfaces.j2")
+        delete_nat_interface = template_env.get_template("delete_nat_interface.j2")
 
         all_commands = []
         interface_commands = []
@@ -76,11 +79,13 @@ def configure_nat(session, nat_data, log):
                     nat=nat_model
                 )
             )
+
         for i in nat_model.get("interfaces", {}).get("inside", []):
             match = re.match(r"([A-Za-z]+)(.+)", i)
             interface_type = match.group(1) if match else ""
             interface_num = match.group(2) if match else ""
-        
+            interface_type = interface_type.lower().replace("gigabitethernet", "GigabitEthernet")
+
             interface_commands.append(
                 template_interface.render(
                     interface_type=interface_type,
@@ -93,7 +98,7 @@ def configure_nat(session, nat_data, log):
             match = re.match(r"([A-Za-z]+)(.+)", o)
             interface_type = match.group(1) if match else ""
             interface_num = match.group(2) if match else ""
-        
+            interface_type = interface_type.lower().replace("gigabitethernet", "GigabitEthernet")
             interface_commands.append(
                 template_interface.render(
                     interface_type=interface_type,
@@ -101,31 +106,64 @@ def configure_nat(session, nat_data, log):
                     role="outside"
                 )
             )
+        
         if DRY_RUN:
             return {
                 "status": OperationalStatus.DRY_RUN.value,
                 "summary": (
                     f"[DRY_RUN] Would Configure NAT | "
-                    f"{nat_log} | {interface_log} | Transport: {session.transport}"
+                    f"{nat_log} | {interface_log} | Transport: {transport}"
                 )
             }
+        wipe_nat_payload = """
+        <config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+            <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+            <ip>
+              <nat xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-nat" operation="remove"/>
+            </ip>
+          </native>
+        </config>
+        """
+        if act_nat: 
+            interfaces = act_nat.get("interfaces", {})
+            all_nat_interfaces = interfaces.get("inside", []) + interfaces.get("outside", [])
+            for a in all_nat_interfaces:
+                match = re.match(r"([A-Za-z]+)(.+)", a)
+                interface_type = match.group(1) if match else ""
+                interface_num = match.group(2) if match else ""
+                interface_type = interface_type.lower().replace("gigabitethernet", "GigabitEthernet")
+
+                int_delete_commands = delete_nat_interface.render(
+                        interface_type=interface_type,
+                        interface_num=interface_num,
+                    )
+                session.session.edit_config(
+                        target="running",
+                        config=int_delete_commands
+                    )
+        session.session.edit_config(
+                target="running",
+                config=wipe_nat_payload
+            )
         for commands in all_commands:
-            session.edit_config(
+            session.session.edit_config(
                 target="running",
                 config=commands
             )
         for c in interface_commands:
-            session.edit_config(
+            session.session.edit_config(
                 target="running",
                 config=c
             )
+        session.session.dispatch(xml_.to_ele(save_rpc))
+        
         log.info(
             "nat_config",
             extra={
-                "device_ip": session.device_ip,
+                "device_ip": device_ip,
                 "component": "nat_automation",
                 "event_type": "nat_config",
-                "transport": session.transport,
+                "transport": transport,
                 "status": StepStatus.SUCCESS.value,
                 "nat": nat_log,
                 "interfaces": interface_log,
@@ -140,18 +178,18 @@ def configure_nat(session, nat_data, log):
             "status": OperationalStatus.SUCCESS.value,
             "summary": (
                 f"NAT Configuration Successful | "
-                f"{nat_log} | {interface_log} | Transport: {session.transport}"
+                f"{nat_log} | {interface_log} | Transport: {transport}"
             )
         }
 
     except Exception as e:
-        log.info(
+        log.exception(
             "nat_config",
             extra={
-                "device_ip": session.device_ip,
+                "device_ip": device_ip,
                 "component": "nat_automation",
                 "event_type": "nat_config",
-                "transport": session.transport,
+                "transport": transport,
                 "status": StepStatus.ERROR.value,
                 "nat": nat_log,
                 "interfaces": interface_log,
@@ -167,7 +205,7 @@ def configure_nat(session, nat_data, log):
             "status": OperationalStatus.ERROR.value,
             "summary": (
                 f"Try/Exception Error | NAT Configuration | "
-                f"{nat_log} | {interface_log} | Transport: {session.transport} | "
+                f"{nat_log} | {interface_log} | Transport: {transport} | "
                 f"Error: {str(e)}"
             ),
             "error": str(e)

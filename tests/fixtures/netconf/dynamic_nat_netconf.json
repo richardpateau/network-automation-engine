@@ -1,28 +1,36 @@
+
 {
   "native_netconf": {
-    "nat": {
-      "@xmlns": "http://cisco.com/ns/yang/Cisco-IOS-XE-nat",
-      "pool": [
-        {
-          "id": "BACKUP_POOL",
-          "start-address": "210.1.1.100",
-          "end-address": "210.1.1.110",
-          "netmask": "255.255.255.0"
-        },
-        {
-          "id": "INTERNET_POOL",
-          "start-address": "200.1.1.100",
-          "end-address": "200.1.1.110",
-          "netmask": "255.255.255.0"
-        }
-      ],
-      "inside": {
-        "source": {
-          "list": {
-            "id": "10",
-            "pool-with-vrf": {
-              "pool": {
-                "name": "INTERNET_POOL"
+    "ip": {
+      "nat": {
+        "@xmlns": "http://cisco.com/ns/yang/Cisco-IOS-XE-nat",
+        "pool": [
+          {
+            "id": "BACKUP_POOL",
+            "start-address": "210.1.1.100",
+            "end-address": "210.1.1.110",
+            "netmask": "255.255.255.0"
+          },
+          {
+            "id": "INTERNET_POOL",
+            "start-address": "200.1.1.100",
+            "end-address": "200.1.1.110",
+            "netmask": "255.255.255.0"
+          }
+        ],
+        "inside": {
+          "source": {
+            "list": {
+              "id": "10",
+              "pool-with-vrf": {
+                "pool": [
+                  {
+                    "name": "BACKUP_POOL"
+                  },
+                  {
+                    "name": "INTERNET_POOL"
+                  }
+                ]
               }
             }
           }

@@ -1,0 +1,19 @@
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <ip>
+            <nat xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-nat">
+                <inside>
+                    <source>
+                        <list>
+                            <id>{{ nat.pat.acl }}</id>
+                            <interface>
+                                <name>{{ nat.pat.interface }}</name>
+                                <overload/>
+                            </interface>
+                        </list>
+                    </source>
+                </inside>
+            </nat>
+        </ip>
+    </native>
+</config>

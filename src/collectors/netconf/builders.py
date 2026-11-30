@@ -1,6 +1,7 @@
 from src.utils.helpers import safe_int, normalize_to_list, is_ip_address
 import json
 
+
 # NTP
 def build_ntp(netconf_state):
     if not netconf_state:
@@ -119,7 +120,7 @@ def build_hsrp(netconf_state):
             stand_list = normalize_to_list(standby_list)
             if not standby_list:
                 continue
-            for s in stand_list: 
+            for s in stand_list:
                 actual_hsrp.append(
                     {
                         "interface": full_int,
@@ -142,18 +143,17 @@ def build_hsrp(netconf_state):
 def build_nat(netconf_state):
     if not netconf_state:
         return {
-            "pat": {}, 
+            "pat": {},
             "static": [],
-            "pool": [],
             "dynamic": [],
             "interfaces": {"inside": [], "outside": []}
         }
     actual_nat = {
-            "pat": [], 
-            "static": [],
-            "dynamic": [],
-            "interfaces": {"inside": [], "outside": []}
-        }
+        "pat": {},
+        "static": [],
+        "dynamic": [],
+        "interfaces": {"inside": [], "outside": []}
+    }
     native = netconf_state.get("native_netconf", {})
 
     nat = native.get("ip", {}).get("nat", {})
@@ -161,12 +161,17 @@ def build_nat(netconf_state):
     source = inside.get("source", {})
     nat_list = source.get("list", {})
 
-    interface_block = nat_list.get("interface", {})
-    pat = "overload" in interface_block
+    for n in normalize_to_list(nat_list):
+        if not n.get("id", ""):
+            continue
+        if not n.get("interface"):
+            continue
+        interface_block = n.get("interface", {})
+        pat = "overload" in interface_block
 
-    if pat:
-        actual_nat["pat"] = {
-                "acl": nat_list.get("id", ""),
+        if pat:
+            actual_nat["pat"] = {
+                "acl": n.get("id", ""),
                 "interface": interface_block.get("name", ""),
                 "overload": True,
             }
@@ -190,21 +195,22 @@ def build_nat(netconf_state):
             "end_ip": p.get("end-address", ""),
             "mask": p.get("netmask", ""),
         }
-    nat_pools = nat_list.get("pool-with-vrf", {}).get("pool", {})
-    if nat_pools:
-        for nat_pool in nat_pools:
-            name_of_pool = nat_pool.get("name", "")
-            pn = temp_pool.get(name_of_pool, {})
-            if pn:
-                actual_nat["dynamic"].append(
-                    {
-                        "acl": safe_int(nat_list.get("id", "")),
-                        "pool_name": pn.get("pool_name", "").lower(),
-                        "start_ip": pn.get("start_ip", ""),
-                        "end_ip": pn.get("end_ip", ""),
-                        "mask": pn.get("mask", ""),
-                    }
-                )
+    for n in normalize_to_list(nat_list):
+        nat_pools = n.get("pool-with-vrf", {}).get("pool", {})
+        if nat_pools:
+            for nat_pool in normalize_to_list(nat_pools):
+                name_of_pool = nat_pool.get("name", "")
+                pn = temp_pool.get(name_of_pool, {})
+                if pn:
+                    actual_nat["dynamic"].append(
+                        {
+                            "acl": safe_int(n.get("id", "")),
+                            "pool_name": pn.get("pool_name", "").lower(),
+                            "start_ip": pn.get("start_ip", ""),
+                            "end_ip": pn.get("end_ip", ""),
+                            "mask": pn.get("mask", ""),
+                        }
+                    )
 
     # PT2 NAT INTERFACES
     interfaces = native.get("interface", {})
@@ -213,9 +219,9 @@ def build_nat(netconf_state):
             full_interface = f"{int_type}{i_value.get('name', '')}".lower()
             nat_int = i_value.get("ip", {}).get("nat", {})
             if "outside" in nat_int:
-                actual_nat["outside"].append(full_interface)
+                actual_nat["interfaces"]["outside"].append(full_interface)
             if "inside" in nat_int:
-                actual_nat["inside"].append(full_interface)
+                actual_nat["interfaces"]["inside"].append(full_interface)
     return actual_nat
 
 
@@ -367,9 +373,9 @@ def build_syslog_netconf(netconf_state):
 
 # CDP
 def build_cdp_netconf(netconf_state):
-    if not netconf_state: 
+    if not netconf_state:
         return {"enabled": False, "timer": None, "holdtime": None, "interfaces": {}}
-    actual_cdp = {"enabled": False, "timer": None, "holdtime": None, "interfaces": {}} 
+    actual_cdp = {"enabled": False, "timer": None, "holdtime": None, "interfaces": {}}
     native = netconf_state.get("native_netconf") or {}
     cdp_run = native.get("cdp", {}).get("run-enable", {}).get("#text", "")
     if cdp_run == "true":
@@ -384,7 +390,7 @@ def build_cdp_netconf(netconf_state):
     for interface_type, int_value in interface.items():
         full_interface = f"{interface_type}{int_value.get('name')}".lower()
         cdp_enables = int_value.get("cdp", {}).get("enable")
-        cdp_enable = "true" in cdp_enable 
+        cdp_enable = "true" in cdp_enable
 
         actual_cdp["interfaces"][full_interface] = {"enabled": cdp_enable}
     return actual_cdp

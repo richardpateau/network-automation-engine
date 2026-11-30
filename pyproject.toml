@@ -1,0 +1,14 @@
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    "ignore::cryptography.utils.CryptographyDeprecationWarning",
+]
+
+
+
+
+
+
+
+
+

@@ -1190,10 +1190,6 @@ ip route 10.40.40.0 255.255.255.0 GigabitEthernet2 name ROUTE-TO-BRANCH
 #### 4. Visual Configuration Diff
 
 ```diff
-! ==============================================================================
-! ROUTER RUNNING CONFIGURATION DIFF: EDGE-1 (Rogue Route Deletion)
-! ==============================================================================
-
  ip route 0.0.0.0 0.0.0.0 192.168.255.1
 - ip route 8.8.8.0 255.255.255.0 192.168.255.1
 - ip route 8.8.9.0 255.255.255.0 192.168.255.1

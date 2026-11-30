@@ -117,7 +117,7 @@ def get_netbox():
         qos_context = context.get("qos", {})
         stp_context = context.get("stp", {})
         hsrp_context = context.get("hsrp", {})
-        nat_context = context.get("ntp", {})
+        nat_context = context.get("nat", {})
         dhcp_context = context.get("dhcp", {})
         snmp_context = context.get("snmp", {})
         syslog_context = context.get("syslog", {})
@@ -307,7 +307,7 @@ def get_netbox():
                         "mask": h.get("mask", "")
                     }
                 )
-
+        nat = config_data[host_ip]["nat"]
         if nat_context:
             nat["dynamic"].extend(nat_context.get("dynamic", []))
             nat["static"].extend(nat_context.get("static", []))

@@ -1,0 +1,20 @@
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <ip>
+            <nat xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-nat">
+                <inside>
+                    <source>
+                        <static>
+                        	{% for n in nat.get("static", []) %}
+                            <nat-static-transport-list>
+                            	<local-ip>{{ n.inside_local }}</local-ip>
+                            	<global-ip>{{ n.inside_global }}</global-ip>
+                            </nat-static-transport-list>
+                            {% endfor %}
+                        </static>
+                    </source>
+                </inside>
+            </nat>
+        </ip>
+    </native>
+</config>

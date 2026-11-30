@@ -1,0 +1,19 @@
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <interface>
+            <{{ interface_type }}>
+                <name>{{ interface_num }}</name>
+                <ip>
+                    <nat xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-nat">
+                        {% if role == "inside" %}
+                        <inside/>
+                        {% endif %}
+                        {% if role == "outside" %}
+                        <outside/>
+                        {% endif %}
+                    </nat>
+                </ip>
+            </{{ interface_type }}>
+        </interface>
+    </native>
+</config>

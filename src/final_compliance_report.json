@@ -1,71 +1,10 @@
 {
     "run_metadata": {
-        "timestamp": "2026-11-29T13:00:48.688812",
+        "timestamp": "2026-11-30T07:40:23.169377",
         "total_devices": 3,
         "successful_runs": 3
     },
     "devices": [
-        {
-            "device_name": "HQ-EDGE-1",
-            "device_ip": "192.168.255.10",
-            "hostname": null,
-            "status": "FAILED_VALIDATION",
-            "actions_taken": [
-                "HSRP Configuration Already Compliant | Group: 10 | Interface: GigabitEthernet1.10 | Priority: 110 | VLAN: 10 | Version: 2 | VIP: 192.168.10.1",
-                "HSRP Configuration Already Compliant | Group: 20 | Interface: GigabitEthernet2.20 | Priority: 100 | VLAN: 20 | Version: 2 | VIP: 192.168.20.1",
-                "[DRY_RUN] Would Delete ['(Static Routing) Drift: Unexpected Static IP | IP: 8.8.8.0 | Mask: 255.255.255.0']",
-                "[DRY_RUN] Would Configure Static Route | Route Type: fully_specified | Network Address: 10.20.20.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface: GigabitEthernet2 | Next Hop IP: 192.16.10.1 ",
-                "[DRY_RUN] Would Configure Static Route | Route Type: recursive | Network Address: 10.30.30.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface:  | Next Hop IP: 172.16.0.2 ",
-                "[DRY_RUN] Would Configure Static Route | Route Type: directly_connected | Network Address: 10.40.40.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface: GigabitEthernet2 | Next Hop IP:  "
-            ],
-            "events": [],
-            "checks_passed": 0,
-            "checks_failed": 0,
-            "checks": {
-                "vlans": null,
-                "access_ports": null,
-                "trunk_ports": null,
-                "interfaces": null,
-                "roas": null,
-                "ospf": null,
-                "ntp": null,
-                "qos": null,
-                "stp": null,
-                "hsrp": null,
-                "nat": null,
-                "dhcp": null,
-                "snmp": null,
-                "syslog": null,
-                "port_security": null,
-                "dhcp_snooping": null,
-                "dai": null,
-                "cdp": null,
-                "etherchannel": null,
-                "static_routes": null
-            },
-            "initial_issues": [
-                "(Static Routing) Missing Static Route | IP: 10.20.20.0 | Mask: 255.255.255.0",
-                "(Static Routing) Missing Static Route | IP: 10.30.30.0 | Mask: 255.255.255.0",
-                "(Static Routing) Missing Static Route | IP: 10.40.40.0 | Mask: 255.255.255.0"
-            ],
-            "critical_issues": [
-                "(Static Routing) Drift: Unexpected Static IP | IP: 8.8.8.0 | Mask: 255.255.255.0"
-            ],
-            "warnings": [],
-            "Remediation": {
-                "attempted": false,
-                "successful": false,
-                "changes": []
-            },
-            "connection": {
-                "transport": null,
-                "method": null
-            },
-            "start_time": "2026-11-29T13:00:41.753014+00:00",
-            "end_time": "2026-11-29T13:00:46.701289+00:00",
-            "duration_seconds": 4.948275,
-            "errors": []
-        },
         {
             "device_name": "CORE-SW-1",
             "device_ip": "10.10.10.10",
@@ -133,9 +72,72 @@
                 "transport": null,
                 "method": null
             },
-            "start_time": "2026-11-29T13:00:41.752505+00:00",
-            "end_time": "2026-11-29T13:00:48.381052+00:00",
-            "duration_seconds": 6.628547,
+            "start_time": "2026-11-30T07:40:13.585619+00:00",
+            "end_time": "2026-11-30T07:40:20.544832+00:00",
+            "duration_seconds": 6.959213,
+            "errors": []
+        },
+        {
+            "device_name": "HQ-EDGE-1",
+            "device_ip": "192.168.255.10",
+            "hostname": null,
+            "status": "FAILED_VALIDATION",
+            "actions_taken": [
+                "HSRP Configuration Already Compliant | Group: 10 | Interface: GigabitEthernet1.10 | Priority: 110 | VLAN: 10 | Version: 2 | VIP: 192.168.10.1",
+                "HSRP Configuration Already Compliant | Group: 20 | Interface: GigabitEthernet2.20 | Priority: 100 | VLAN: 20 | Version: 2 | VIP: 192.168.20.1",
+                "[DRY_RUN] Would Delete ['(Static Routing) Drift: Unexpected Static IP | IP: 0.0.0.0 | Mask: 0.0.0.0']",
+                "[DRY_RUN] Would Configure Static Route | Route Type: fully_specified | Network Address: 10.20.20.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface: GigabitEthernet2 | Next Hop IP: 192.16.10.1 ",
+                "[DRY_RUN] Would Configure Static Route | Route Type: recursive | Network Address: 10.30.30.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface:  | Next Hop IP: 172.16.0.2 ",
+                "[DRY_RUN] Would Configure Static Route | Route Type: directly_connected | Network Address: 10.40.40.0 |  Mask: 255.255.255.0 | AD: 1 | Exit Interface: GigabitEthernet2 | Next Hop IP:  ",
+                "[DRY_RUN] Would Configure NAT | NAT Inside Interfaces: ['gigabitethernet2.30', 'gigabitethernet2.50', 'gigabitethernet2.60'] | NAT Outside Interfaces: ['gigabitethernet1'] | Static Inside Local: 10.10.50.10 | Inside Global: 203.0.113.10 | Dynamic Pool: DYNAMIC-POOL | IP Range: 198.51.100.100 - 198.51.100.110 | Mask: 255.255.255.0 | PAT Interface: GigabitEthernet1 | ACL: 1"
+            ],
+            "events": [],
+            "checks_passed": 0,
+            "checks_failed": 0,
+            "checks": {
+                "vlans": null,
+                "access_ports": null,
+                "trunk_ports": null,
+                "interfaces": null,
+                "roas": null,
+                "ospf": null,
+                "ntp": null,
+                "qos": null,
+                "stp": null,
+                "hsrp": null,
+                "nat": null,
+                "dhcp": null,
+                "snmp": null,
+                "syslog": null,
+                "port_security": null,
+                "dhcp_snooping": null,
+                "dai": null,
+                "cdp": null,
+                "etherchannel": null,
+                "static_routes": null
+            },
+            "initial_issues": [
+                "Missing PAT Configuration",
+                "(NAT STATIC) Missing Static Mapping | Inside Local: 10.10.50.10 | Outside Global: 203.0.113.10",
+                "(NAT STATIC) Extra (Drift) Static Configuration | Inside Local: 10.10.10.10 | Outside Global: 8.8.8.8",
+                "(NAT) Missing Dynamic NAT Configuration | ACL 10 | Pool DYNAMIC-POOL | 198.51.100.100 - 198.51.100.110 | Mask: 255.255.255.0"
+            ],
+            "critical_issues": [
+                "(Static Routing) Drift: Unexpected Static IP | IP: 0.0.0.0 | Mask: 0.0.0.0"
+            ],
+            "warnings": [],
+            "Remediation": {
+                "attempted": false,
+                "successful": false,
+                "changes": []
+            },
+            "connection": {
+                "transport": null,
+                "method": null
+            },
+            "start_time": "2026-11-30T07:40:13.586175+00:00",
+            "end_time": "2026-11-30T07:40:20.687887+00:00",
+            "duration_seconds": 7.101712,
             "errors": []
         },
         {
@@ -213,9 +215,9 @@
                 "transport": null,
                 "method": null
             },
-            "start_time": "2026-11-29T13:00:41.751852+00:00",
-            "end_time": "2026-11-29T13:00:48.687946+00:00",
-            "duration_seconds": 6.936094,
+            "start_time": "2026-11-30T07:40:13.585006+00:00",
+            "end_time": "2026-11-30T07:40:23.168373+00:00",
+            "duration_seconds": 9.583367,
             "errors": []
         }
     ],

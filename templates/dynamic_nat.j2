@@ -1,0 +1,30 @@
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <ip>
+            <nat xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-nat">
+                {% for d in nat.get("dynamic", []) %}
+                <pool>
+                    <id>{{ d.pool_name }}</id>
+                    <start-address>{{ d.start_ip }}</start-address>
+                    <end-address>{{ d.end_ip }}</end-address>
+                    <netmask>{{ d.mask }}</netmask>
+                </pool>
+                {% endfor %}
+                <inside>
+                    <source>
+                        {% for d in nat.get("dynamic", []) %}
+                        <list>
+                            <id>{{ d.acl }}</id>
+                            <pool-with-vrf>
+                                <pool>
+                                    <name>{{ d.pool_name }}</name>
+                                </pool>
+                            </pool-with-vrf>
+                        </list>
+                        {% endfor %}
+                    </source>
+                </inside>
+            </nat>
+        </ip>
+    </native>
+</config>

@@ -6,7 +6,6 @@ from src.remediation.template_env import template_env
 from src.utils.helpers import normalize_to_list
 from ncclient import manager, xml_
 
-
 def configure_static(session, device_ip, static_data, transport, act_static, log):
     static_log = " | ".join(
         f"Network Address: {s.get('network')} | Mask: {s.get('mask')} | "
