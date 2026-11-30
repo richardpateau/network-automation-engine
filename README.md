@@ -267,35 +267,6 @@ In production network automation, executing compliance checks in arbitrary or al
 
 To solve this, the engine implements a **Directed Acyclic Graph (DAG) dependency resolver** and an intelligent pipeline runner (`src/pipeline/`).
 
-```
-                              [ NetBox Ingested Context ]
-                                           │
-                                           ▼
-                            [ resolve_pipeline(PIPELINE) ]
-                             Topological Sort via Recursive DFS
-                             Detects Cycles & Redundant Dependencies
-                                           │
-                                           ▼
-                             [ Deterministic Order List ]
-                                           │
-                    ┌──────────────────────┴──────────────────────┐
-                    ▼                                             ▼
-          [ Feature Loop ]                               [ Role Filter ]
-          Iterates through ordered features              Checks device_role in allowed_roles
-                    │                                             │
-                    └──────────────────────┬──────────────────────┘
-                                           │
-                                           ▼
-                            [ has_expected_config() ]
-                             Context-Aware Safety Gate
-                             Skips features without desired state
-                                           │
-                                           ▼
-                            [ Isolated Try/Except Execution ]
-                             Executes compliance_function()
-                             Captures exceptions into critical_issues
-```
-
 ---
 
 ### 1. Dependency Resolution & Topological Sort (`resolve_pipeline`)
@@ -344,34 +315,7 @@ def resolve_pipeline(pipeline):
 
 The topological sort compiles the `depends_on` definitions from the `PIPELINE` registry into a deterministic sequence across switching, routing, security, and services:
 
-```
-[ Layer 2 Base ]            vlans
-                              │
-             ┌────────────────┴────────────────┐
-             ▼                                 ▼
-        interfaces                        trunk_ports
-             │                                 │
-             ├─────────────────┬───────────────┘
-             ▼                 ▼
-        access_ports      etherchannel
-             │                 │
-             ├────────────┐    └───────────────┬────────────────┐
-             ▼            ▼                    ▼                ▼
-       port_security  dhcp_snooping           stp        stp_interfaces
-                          │
-                          ▼
-                         dai
-
-[ Layer 3 Routing ]  interfaces ──► static_routes
-                          │
-             vlans + interfaces ──► roas
-                                      │
-                      ┌───────────────┼───────────────┐
-                      ▼               ▼               ▼
-                     hsrp            ospf            nat
-
-[ Services ]         interfaces ──► [ cdp | dhcp | ntp | snmp | syslog ]
-```
+![NAT Compliance Unit Tests Terminal](dag.png)
 
 ---
 
