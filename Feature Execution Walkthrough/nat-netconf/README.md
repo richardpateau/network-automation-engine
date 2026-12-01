@@ -1940,3 +1940,22 @@ tests/unit/compliance/routing/test_compliance_nat.py::test_compliance_nat_empty 
 | **Total** | | **Comprehensive Offline NETCONF NAT Test Suite** | **18 / 18** | **0.72s** |
 
 ---
+
+### Return to Main Repository
+
+This module is part of a broader Network Automation Engine portfolio.
+
+**Explore other modules:**
+- [VLAN Compliance & Remediation](../vlans-netmiko/)
+- [Access Port Compliance & Remediation](../access-ports-netmiko/)
+- [Trunk Port Compliance & Remediation](../trunk_ports-netmiko/)
+- [Interface Compliance & Remediation](../interface-netmiko/)
+- [Spanning Tree Protocol (STP) Compliance](../stp-netmiko/)
+- [Syslog Compliance & Remediation](../syslog-netmiko/)
+- [SNMP Compliance & Remediation](../snmp-netmiko/)
+- [Router-on-a-Stick (ROAS) Compliance](../roas-restconf/)
+- [OSPF Dynamic Routing Compliance](../ospf-restconf/)
+- [HSRP First Hop Redundancy Compliance](../hsrp-netconf/)
+- [Static Routing Compliance](../static-routing-netconf/)
+
+**[Return to Main Repository README](../../README.md)**

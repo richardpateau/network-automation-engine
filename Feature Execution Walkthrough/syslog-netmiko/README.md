@@ -1,6 +1,6 @@
 # Syslog Compliance & Remediation
 
-## Executive Overview
+## Overview
 
 In an enterprise network, centralized logging is a fundamental security and operational requirement. Inconsistent syslog configurations—such as missing logging hosts, incorrect source interfaces, or lack of millisecond timestamps—blind Security Operations (SecOps) and complicate post-incident forensics.
 
@@ -160,10 +160,6 @@ At runtime, the inventory engine compiles the NetBox declarations and validates 
 2026-11-25 06:47:34,435 - INFO - Connected (version 1.99, client Cisco-1.25)
 2026-11-25 06:47:34,911 - INFO - Authentication (password) successful!
 ```
-
-> **Design Principle:**
-> By treating centralized logging parameters as a declarative contract in NetBox, the downstream diff engine (`check_syslog()`) can simultaneously audit collector IPs, transport protocols (UDP vs. TCP), source interface bindings, and timestamp precision across the entire switching fabric.
-
 ---
 
 ## 2. Live Device State Collection & Syslog Parsing
@@ -928,10 +924,10 @@ The telemetry pipeline records five distinct operational events across `CORE-SW-
 | Lifecycle Phase | Event Type (`event_type`) | Splunk Message (`message`) | Cisco Severity | Status | Operational Significance |
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **1. Pre-Check Pass** | `compliance_syslog` | `syslog_netconf_compliant` | `6 (INFO)` | `SUCCESS` | Logging baseline already matches NetBox intent; bypassed. |
-| **2. Drift Detected** | `compliance_syslog` | `syslog_non_compliant` | `4 (WARN)` | `FAILED` | Unauthorized collector (`8.8.8.8`) present alongside the two authorized hosts. |
-| **3. Post-Validation Fail** | `compliance_syslog` | `syslog_post_validation_failed` | `3 (ERROR)` | `FAILED` | Remediation executed, but live state still carries unauthorized host `8.8.8.8`. |
+| **2. Drift Detected** | `compliance_syslog` | `syslog_non_compliant` | `4 (WARN)` | `FAILED` | Unauthorized collector (`8.8.8.8`) or missing primary host detected. |
+| **3. Post-Validation Fail** | `compliance_syslog` | `syslog_post_validation_failed` | `3 (ERROR)` | `FAILED` | Remediation executed, but live state still has unauthorized host `8.8.8.8`. |
 | **4. Post-Validation Pass** | `compliance_syslog` | `syslog_post_validation_success` | `6 (INFO)` | `SUCCESS` | Re-queried live operational state confirms dual collectors and `Loopback0`. |
-| **5. Exception Capture** | `syslog_config` | `syslog_config` | `3 (ERROR)` | `ERROR` | Catches transport exceptions (e.g., `'CiscoIosSSH' object has no attribute 'transport'`). |
+| **5. Exception Capture** | `syslog_config` | `syslog_config` | `3 (ERROR)` | `ERROR` | Catches transport exceptions (e.g., `'CiscoIosSSH' has no attribute 'transport'`). |
 
 ---
 
@@ -1110,7 +1106,7 @@ Following successful remediation, the engine re-polls the device via Genie (`sho
 ---
 
 #### 5. Exception & Transport Fault Observability (`status: ERROR`)
-If an unhandled exception occurs during remediation — such as referencing a transport attribute not present on the connection object (`'CiscoIosSSH' object has no attribute 'transport'`) — the engine's `try...except` boundary catches the error and streams an `ERROR` event (Severity 3) with full context. Note this event originates from the **remediation handler** (`syslog_automation`), so its `log_extra` schema differs from the orchestrator events (no `protocol`, no `compliant`, `hosts` is a string, `timestamps` not `service_timestamps`):
+If an unhandled exception occurs during remediation—such as referencing a transport attribute not present on the connection object (`'CiscoIosSSH' object has no attribute 'transport'`)—the engine's `try...except` boundary catches the error and streams an `ERROR` event (Severity 3) with full context:
 
 ![Splunk Syslog Exception Log](screenshots/splunk-post-validation-try-exception.png)
 
@@ -1345,33 +1341,22 @@ jobs:
 
 ---
 
-## Conclusion & Engineering Takeaways
-
-This module demonstrates that centralized logging assurance is not just about running a `show logging` and eyeballing the output. By decoupling data collection, normalization, decisioning, and remediation, this engine transforms syslog hygiene from a manual, error-prone chore into a **deterministic, observable, and reversible software pipeline**.
-
-Key architectural wins validated in this project include:
-1. **Two-Phase Reconciliation Pattern:** Unlike simple automation that only appends configuration, this engine actively purges unauthorized drift (e.g., rogue `8.8.8.8` collectors or stale source interfaces) before applying the authorized baseline, ensuring true idempotency and preventing orphaned syslog servers.
-2. **Multi-Transport Parity:** The parametrized test suite and dynamic routing prove that the compliance logic remains identical whether pushing via NETCONF YANG models or Netmiko CLI, future-proofing the architecture for heterogeneous environments.
-3. **Set-Based Host Diffing:** By converting logging host arrays into order-independent tuples `(host, port, transport)`, the engine accurately detects added, removed, or modified collectors regardless of the order they appear in the running configuration.
-4. **Zero-Touch Safety:** The `DRY_RUN` gating ensures Change Advisory Boards (CABs) can review exact, rendered CLI payloads and projected state changes before any socket transmission occurs.
-5. **Resilient Exception Handling:** A broken template or transport fault doesn't crash the pipeline. The `try/except` boundary catches the error, streams it to Splunk as an `ERROR` event for immediate triage, and allows the audit of remaining devices to continue uninterrupted.
-
-### Next Steps & Future Enhancements
-To further evolve this automation engine, the following enhancements are planned:
-- **Multi-Vendor Abstraction:** Leverage Genie's vendor-agnostic parsing to extend this exact same compliance logic to Arista (EOS) and Juniper (Junos) platforms without rewriting the core diff engine.
-- **CI/CD Pipeline Integration:** Embed the existing 20-case Pytest suite into GitHub Actions to automatically block Pull Requests that introduce regressions to the compliance logic or Jinja2 templates.
-
----
-
 ### Return to Main Repository
 
-This module is part of a broader Network Automation Engine portfolio. 
+This module is part of a broader Network Automation Engine portfolio.
 
 **Explore other modules:**
-- [Spanning Tree Protocol (STP) Compliance](../stp-compliance/)
-- [Interface Compliance & Remediation](../interface-compliance/)
-- [Trunk Port Compliance & Remediation](../trunk-ports/)
-- [Access Port Compliance & Remediation](../access-ports/)
-- [F5 BIG-IP LTM Cloud Load Balancing](../f5-big-ip-ltm-lab/)
+- [VLAN Compliance & Remediation](../vlans-netmiko/)
+- [Access Port Compliance & Remediation](../access-ports-netmiko/)
+- [Trunk Port Compliance & Remediation](../trunk_ports-netmiko/)
+- [Interface Compliance & Remediation](../interface-netmiko/)
+- [Spanning Tree Protocol (STP) Compliance](../stp-netmiko/)
+- [Syslog Compliance & Remediation](../syslog-netmiko/)
+- [SNMP Compliance & Remediation](../snmp-netmiko/)
+- [Router-on-a-Stick (ROAS) Compliance](../roas-restconf/)
+- [OSPF Dynamic Routing Compliance](../ospf-restconf/)
+- [HSRP First Hop Redundancy Compliance](../hsrp-netconf/)
+- [Static Routing Compliance](../static-routing-netconf/)
+- [NAT & PAT Compliance & Remediation](../nat-netconf/)
 
-**[Return to Main Repository README](../README.md)**
+**[Return to Main Repository README](../../README.md)**

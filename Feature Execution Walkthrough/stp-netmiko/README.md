@@ -1,6 +1,6 @@
 # Spanning Tree Protocol (STP) Compliance & Remediation
 
-## Executive Overview
+## Overview
 
 In enterprise campus networks, Spanning Tree Protocol (STP) cannot be left to default, unmanaged configurations. Uncontrolled root bridge elections cause suboptimal traffic paths and blackholes, while unprotected access switchports expose the network to broadcast storms, bridging loops, and rogue switch injections.
 
@@ -1590,9 +1590,6 @@ When physical interfaces deviate from NetBox custom fields (e.g., unhardened acc
   "transport": "NETMIKO"
 }
 ```
-
-> **Why `expected_interfaces` matters:** this field is the `stp_expected` list built by `compliance_stp_interfaces()`  it captures the exact NetBox‑declared guard baseline per port at the moment of evaluation. When paired with the `failures` array, a SecOps analyst can see both *what was intended* and *what actually drifted* in a single Splunk event, without having to re‑query NetBox.
-
 ---
 
 #### 3. Closed-Loop Post-Validation Success (`stp_interfaces_post_validation_success`)
@@ -2011,24 +2008,6 @@ jobs:
 | **Interface STP Builder** | `tests/unit/collectors/cli/test_build_stp_interface.py` | `CiscoConfParse` child parsing, portfast/bpduguard/loopguard flags, malformed blocks | **PASSED (4/4)** | 0.63s |
 | **STP Compliance Suite** | `tests/unit/compliance/switching/test_compliance_stp.py` | Global & interface lifecycle, bypass logic, remediation push, dry‑run, post‑checks | **PASSED (14/14)** | 0.76s |
 | **Total** | | **Comprehensive Offline STP Test Suite** | **23 / 23** | **1.99s** |
-
----
-
-## Conclusion & Engineering Takeaways
-
-This module demonstrates that Layer 2 topology assurance is not just about running a `show spanning-tree` and eyeballing the output. By decoupling global priority validation from interface-level guard enforcement, this engine transforms STP hygiene from a manual, error-prone chore into a **deterministic, observable, and reversible software pipeline**.
-
-Key architectural wins validated in this project include:
-1. **Dual-Parser Strategy:** Using Genie for global operational truth and `CiscoConfParse` for hierarchical interface parsing ensures that both negotiated bridge priorities and exact CLI subcommands are captured with 100% accuracy, avoiding the pitfalls of regex-based scraping.
-2. **Phantom VLAN Detection:** The engine doesn't just check priorities; it performs set-difference checks on VLAN topology. If a VLAN is missing from the live STP instance table or an unexpected VLAN (like a native VLAN 999) appears, it is immediately flagged.
-3. **Zero-Touch Safety:** The `DRY_RUN` gating ensures that change-advisory boards (CABs) can review exact, rendered CLI payloads and projected state changes before any socket transmission occurs.
-4. **Closed-Loop Guarantees:** Pushing a config via Netmiko is not proof of compliance. Re-querying the device and re-running the diff engine guarantees the hardware actually accepted and applied the change, catching silent SFP or transceiver faults.
-5. **Resilient Exception Handling:** A broken Jinja2 template doesn't crash the pipeline. The `try/except` boundary catches the error, streams it to Splunk as an `ERROR` event for immediate triage, and allows the audit of remaining interfaces to continue uninterrupted.
-
-### Next Steps & Future Enhancements
-To further evolve this automation engine, the following enhancements are planned:
-- **Multi-Vendor Abstraction:** Leverage Genie's vendor-agnostic parsing to extend this exact same compliance logic to Arista (EOS) and Juniper (Junos) platforms without rewriting the core diff engine.
-- **CI/CD Pipeline Integration:** Embed the existing 23-case Pytest suite into GitHub Actions to automatically block Pull Requests that introduce regressions to the compliance logic or Jinja2 templates.
 
 ---
 

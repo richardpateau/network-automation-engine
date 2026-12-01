@@ -79,7 +79,7 @@ Configured Tagged VLAN Pool (9 VLANs), grouped by operational role:
 
 * **Management & Core Services:** `1` (Default), `50` (MANAGEMENT), `70` (NETWORK_INFRASTRUCTURE)
 * **Access Subnets:** `10` (USERS), `20` (VOICE), `30` (SERVERS), `40` (GUEST), `60` (PRINTERS_IOT)
-* **Security Blackhole:** `999` (NATIVE_UNUSED — Native VLAN quarantine)
+* **Security Blackhole:** `999` (NATIVE_UNUSED - Native VLAN quarantine)
 
 ---
 
@@ -119,7 +119,7 @@ if is_switch:
 
 During runtime execution, the inventory builder synchronizes with NetBox and loads the intended trunk configurations for all managed distribution and access devices. Non‑trunk interfaces (such as `Ethernet0/1` on `CORE-SW-1`) and virtual SVIs (such as `Vlan1`) are filtered out automatically:
 
-Ingested Trunk Context — `ACCESS-SW-1` (`10.10.10.20`):
+Ingested Trunk Context - `ACCESS-SW-1` (`10.10.10.20`):
 
 ```json
 [
@@ -132,7 +132,7 @@ Ingested Trunk Context — `ACCESS-SW-1` (`10.10.10.20`):
 ]
 ```
 
-Ingested Trunk Context — `CORE-SW-1` (`10.10.10.10`):
+Ingested Trunk Context `CORE-SW-1` (`10.10.10.10`):
 
 ```json
 [
@@ -433,7 +433,7 @@ When `CORE-SW-1` had zero operational trunks configured, `build_trunk()` returne
 
 ---
 
-#### Scenario B — Allowed VLAN Whitelist Drift (Restricted Trunk)
+#### Scenario B - Allowed VLAN Whitelist Drift (Restricted Trunk)
 To test attribute diffing, `Ethernet0/0` was configured out-of-band via console, but restricted to an incomplete VLAN scope (`1,10,20` instead of the 9 NetBox-mandated VLANs):
 
 ```cisco
@@ -724,7 +724,7 @@ interface Ethernet0/3
 interface Vlan1
  ip address 10.10.10.10 255.255.255.0
 ```
-> **Observed drift:** `Ethernet0/0` is restricted to `1,10,20` (missing `30,40,50,60,70,999`), and `Ethernet0/3` is completely unconfigured — no trunk encapsulation, no mode, no allowed list.
+> **Observed drift:** `Ethernet0/0` is restricted to `1,10,20` (missing `30,40,50,60,70,999`), and `Ethernet0/3` is completely unconfigured, no trunk encapsulation, no mode, no allowed list.
 
 ---
 
@@ -817,9 +817,9 @@ Logged fields include:
 
 The device result maintains three important collections:
 
-- `initial_issues` — configuration drift detected before remediation.
-- `actions_taken` — successful actions and planned dry-run actions.
-- `critical_issues` — remediation or post-validation failures.
+- `initial_issues` - configuration drift detected before remediation.
+- `actions_taken` - successful actions and planned dry-run actions.
+- `critical_issues` - remediation or post-validation failures.
 
 ## 7. Splunk Observability & Incident Audit Trail
 
@@ -1215,24 +1215,6 @@ jobs:
 | **Builder Tests** | `tests/unit/collectors/cli/test_build_trunk.py` | Operational Genie parsing, case-normalization, access-port exclusion, missing VLAN/mode fallbacks, empty/None inputs | **PASSED (6/6)** | 0.58s |
 | **Compliance Tests** | `tests/unit/compliance/switching/test_compliance_trunk.py` | State-machine reconciliation, bypass logic, remediation push, dry-run safety, closed-loop post-validation | **PASSED (7/7)** | 0.78s |
 | **Total** | | **Comprehensive Offline Verification** | **13 / 13** | **1.36s** |
-
----
-
-## Conclusion & Engineering Takeaways
-
-This module demonstrates that network compliance is not just about running a `show run` and eyeballing the output. By decoupling data collection, normalization, decisioning, and remediation, this engine transforms trunk port management from a manual, error-prone chore into a **deterministic, observable, and reversible software pipeline**.
-
-Key architectural wins validated in this project include:
-1. **The "Default Interface" Reset Strategy:** Proactively clearing legacy configurations before applying new trunk settings eliminates race conditions and bypasses the infamous Cisco `encapsulation auto` parser rejection trap.
- is a critical differentiator for production reliability.
-2. **Zero-Touch Safety:** The `DRY_RUN` gating ensures that change-advisory boards (CABs) can review exact, rendered CLI payloads before any socket transmission occurs.
-3. **Closed-Loop Guarantees:** Pushing a config via Netmiko is not proof of compliance. Re-querying the device via Genie and re-running the diff engine guarantees the hardware actually accepted and applied the change.
-
-### Next Steps & Future Enhancements
-To further evolve this automation engine, the following enhancements are planned:
-- **Multi-Vendor Abstraction:** Leverage Genie's vendor-agnostic parsing to extend this exact same compliance logic to Arista (EOS) and Juniper (Junos) platforms without rewriting the core diff engine.
-- **CI/CD Pipeline Integration:** Embed the existing Pytest suite into GitHub Actions to automatically block Pull Requests that introduce regressions to the compliance logic or Jinja2 templates.
-- **Advanced Security Posture:** Expand the compliance checks to verify that native VLANs on trunks are explicitly set to a quarantined "blackhole" VLAN (e.g. VLAN 999) and that `switchport nonegotiate` (DTP disabled) is enforced.
 
 ---
 

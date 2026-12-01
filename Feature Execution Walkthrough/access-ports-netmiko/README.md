@@ -1037,9 +1037,6 @@ To meet enterprise compliance and SIEM auditing requirements, every stage of the
 index="network_automation" sourcetype="_json" dev="10.10.10.20" protocol="access_interface"
 | table asctime cisco_sev event_type message interface vlan_id status compliant detail
 ```
-
-> **Tip:** In the screenshots the events were isolated with keyword filters appended to the base search — `index="network_automation" "Configured"` for the push event and `index="network_automation" "Already"` for the compliant event — which is a fast way to pull a single lifecycle stage from the index.
-
 ---
 
 ### Telemetry Lifecycle Matrix
@@ -1367,38 +1364,21 @@ jobs:
 
 ---
 
-## Conclusion & Engineering Takeaways
-
-This module demonstrates that access-port hygiene is not just about assigning VLANs and typing `switchport mode access`. By decoupling data collection, normalization, decisioning, and remediation, this engine transforms edge-port security from a manual, error-prone chore into a **deterministic, observable, and reversible software pipeline**.
-
-Key architectural wins validated in this project include:
-1. **Trunk Hijack Detection:** The builder explicitly filters out trunk ports, so any interface that drifts from `static access` to `trunk` mode is immediately flagged as a critical security violation, preventing unauthorized exposure of all VLANs to a single endpoint.
-2. **Default Interface Purge Strategy:** Rather than attempting to surgically remove individual trunk commands (which can leave residual `switchport trunk encapsulation dot1q` or native VLAN overrides), the engine issues `default interface <id>` to wipe the port clean before applying the authorized baseline, guaranteeing true idempotency.
-3. **Multi-Gate Diff Engine:** The three-gate validation (existence/trunk isolation → VLAN assignment → operational mode) ensures that every failure mode is caught with a specific, actionable error message no generic "port is wrong" alerts.
-4. **Closed-Loop Verification:** Pushing a config via Netmiko is not proof of compliance. Re-querying the device via Genie and re-running the diff engine guarantees the hardware actually accepted and applied the change, catching silent syntax errors or mode conflicts.
-5. **Resilient Exception Handling:** A broken Jinja2 template or SSH timeout doesn't crash the pipeline. The `try/except` boundary catches the error, streams it to Splunk as an `ERROR` event for immediate triage, and allows the audit of remaining ports to continue uninterrupted.
-
-### Next Steps & Future Enhancements
-To further evolve this automation engine, the following enhancements are planned:
-- **Voice VLAN Validation:** Extend the compliance checks to validate `switchport voice vlan` assignments for IP telephony ports, ensuring QoS and security policies are enforced.
-- **Port Security Integration:** Add support for auditing and remediating `switchport port-security` configurations, including maximum MAC addresses, violation actions, and sticky MAC bindings.
-- **802.1X Authentication:** Validate dot1x port-based authentication settings to ensure only authorized devices can access the network.
-- **Multi-Vendor Abstraction:** Leverage Genie's vendor-agnostic parsing to extend this exact same compliance logic to Arista (EOS) and Juniper (Junos) platforms without rewriting the core diff engine.
-- **CI/CD Pipeline Integration:** Embed the existing 13-case Pytest suite into GitHub Actions to automatically block Pull Requests that introduce regressions to the compliance logic or Jinja2 templates.
-
----
-
 ### Return to Main Repository
 
 This module is part of a broader Network Automation Engine portfolio.
 
 **Explore other modules:**
-- [VLAN Compliance & Remediation](../vlan-compliance/)
-- [SNMP Compliance & Remediation](../snmp-compliance/)
-- [Syslog Compliance & Remediation](../syslog-compliance/)
-- [Spanning Tree Protocol (STP) Compliance](../stp-compliance/)
-- [Interface Compliance & Remediation](../interface-compliance/)
-- [Trunk Port Compliance & Remediation](../trunk-ports/)
-- [F5 BIG-IP LTM Load Balancing](../f5-big-ip-ltm-lab/)
+- [VLAN Compliance & Remediation](../vlans-netmiko/)
+- [Trunk Port Compliance & Remediation](../trunk_ports-netmiko/)
+- [Interface Compliance & Remediation](../interface-netmiko/)
+- [Spanning Tree Protocol (STP) Compliance](../stp-netmiko/)
+- [Syslog Compliance & Remediation](../syslog-netmiko/)
+- [SNMP Compliance & Remediation](../snmp-netmiko/)
+- [Router-on-a-Stick (ROAS) Compliance](../roas-restconf/)
+- [OSPF Dynamic Routing Compliance](../ospf-restconf/)
+- [HSRP First Hop Redundancy Compliance](../hsrp-netconf/)
+- [Static Routing Compliance](../static-routing-netconf/)
+- [NAT & PAT Compliance & Remediation](../nat-netconf/)
 
-**[Return to Main Repository README](../README.md)**
+**[Return to Main Repository README](../../README.md)**

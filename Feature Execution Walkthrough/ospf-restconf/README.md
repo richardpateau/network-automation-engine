@@ -1044,7 +1044,7 @@ When OSPF Process 10 and Router ID `1.1.1.1` already match NetBox specifications
 ---
 
 #### 2. Configuration Drift Alert (`ospf_non_compliant`)
-When unauthorized dynamic routing configurations are detected on `EDGE-1` (the authorized Area 0 subnet `10.10.10.0/24` missing and four unexpected Area 1 subnets `8.8.8.0/24`–`8.8.11.0/24` present), a `WARNING` (severity 4) alert is indexed with the full failure array. Note the bidirectional diff: the `Expected` line carries the source's trailing `| ` and the `Nework` typo, while the `Unexpected` lines use the correctly-spelled `Network Address`:
+When an unallocated port (such as `Ethernet1/3`) is found active on the switch despite NetBox declaring `should_be_up: false`, a `WARNING` (severity 4) alert is indexed with the failure diff:
 
 ![Splunk OSPF Non-Compliant Drift](screenshots/splunk-non-complaint.png)
 
@@ -1151,7 +1151,7 @@ Following remediation, the engine re-queries `/Cisco-IOS-XE-native:native/router
 ---
 
 #### 5. Exception & Template Fault Observability (`status: ERROR`)
-If an exception occurs during template rendering (a Jinja2 nesting mistake: `Encountered unknown tag 'endif'`), the engine's `try...except` boundary catches it and streams an event with `status: ERROR`. **As captured, this event reads `cisco_sev: 6 / level: INFO`** a stale artifact from before the `except` block was switched to `log.exception`; the current source emits `cisco_sev: 3 / level: ERROR` with a traceback (see matrix footnote):
+If an exception occurs during template rendering (a Jinja2 nesting mistake: `Encountered unknown tag 'endif'`), the engine's `try...except` boundary catches it and streams an event with `status: ERROR`.
 
 ![Splunk OSPF Exception Log](screenshots/splunk-try-exception-error.png)
 
@@ -1470,42 +1470,21 @@ jobs:
 
 ---
 
-## Conclusion & Engineering Takeaways
-
-This module demonstrates that dynamic routing assurance is not a CLI problem it is a **data-model problem**, and the cleanest way to solve it is to stop scraping text and start reading the device's own structured state. By treating the router as a YANG resource tree and the OSPF contract as a NetBox declaration, the engine turns silent, site-wide routing outages into a deterministic, observable, and reversible pipeline.
-
-Key architectural wins validated in this project include:
-1. **Multi-Process, Model-Driven Routing:** OSPF is the portfolio's only module that natively handles multiple concurrent routing processes per device. Parsing `Cisco-IOS-XE-ospf:ospf` as a list from the YANG tree rather than regex-scraping `router ospf <id>` blocks cleanly separates process 10 from process 90 without any heuristic parsing.
-2. **Unconditional Purge-and-Rebuild:** Unlike the SNMP/Syslog modules (which emit selective `no`-command purges) or the Access-Port module (which issues `default interface` wipes), OSPF's remediation is a keyed `DELETE` of every observed process followed by a `PATCH` rebuild. This is naturally idempotent re-running the same PATCH is a no-op and eliminates the "which rogue processes do I delete?" decision entirely.
-3. **Bidirectional Network Diff:** Gate 3a flags every *expected* subnet missing from the router, while Gate 3b flags every *actual* subnet not present in the NetBox baseline. This catches both omissions (silent route loss) and unauthorized advertisements (route leakage) in a single pass the same rigor you'd apply to firewall rule audits, now applied to routing.
-4. **Short-Circuit Validation Semantics:** The process-existence gate's early `return` and the RID gate's early `return` keep drift reports honest: a missing process yields exactly one `Missing Process ID` line, a wrong RID yields exactly one `Mismatched Router ID` line, and only when both pass do network statements get evaluated. The three failure classes never blur.
-5. **Programmatic Wildcard Derivation:** Using `ipaddress.ip_interface().network.hostmask` to compute inverted wildcard masks from CIDR eliminates the single most common human error in OSPF configuration mistyping `0.0.0.255` as `255.255.255.0` or vice versa.
-6. **Severity-Correct Exception Handling:** OSPF's `except` block uses `log.exception(...)`, emitting `cisco_sev: 3 / level: ERROR` with a traceback unlike ROAS/SNMP/Syslog which misused `log.info` in their `except` blocks. Any SIEM alert keyed on Severity 3 correctly catches every OSPF template/transport crash.
-7. **Resilient Exception Handling:** A broken Jinja2 template doesn't crash the pipeline. The `try/except` boundary catches the error, streams it to Splunk as an `ERROR` event for immediate triage, and allows the audit of remaining processes to continue uninterrupted.
-
-### Next Steps & Future Enhancements
-To further evolve this automation engine, the following enhancements are planned:
-- **VRF-Aware OSPF:** Extend the SoT schema and YANG traversal to validate OSPF processes bound to non-default VRFs (`ip vrf forwarding`), the common multi-tenant branch pattern.
-- **OSPF Authentication Validation:** Add support for auditing and remediating OSPF authentication (MD5/SHA) key chains and key IDs, ensuring neighbor adjacency security.
-- **Operational-State Cross-Check:** Today remediation validates the *configured* state; pairing the config PATCH with a read of `Cisco-IOS-XE-ospf_oper` adjacency would prove the process is not just present but *routing* (i.e., neighbors up, LSDB synchronized).
-- **Multi-Area Hierarchical OSPF:** Extend the compliance engine to validate Area Border Routers (ABRs) and Autonomous System Boundary Routers (ASBRs) with correct area summarization and external route redistribution.
-- **CI/CD Pipeline Integration:** Embed the existing 22-case Pytest suite into GitHub Actions to automatically block Pull Requests that introduce regressions to the compliance logic or Jinja2 templates.
-
----
-
 ### Return to Main Repository
 
 This module is part of a broader Network Automation Engine portfolio.
 
 **Explore other modules:**
-- [VLAN Compliance & Remediation](../vlan-compliance/)
-- [Access Port Compliance & Remediation](../access-ports/)
-- [Trunk Port Compliance & Remediation](../trunk-ports/)
-- [Interface Compliance & Remediation](../interface-compliance/)
-- [Spanning Tree Protocol (STP) Compliance](../stp-compliance/)
-- [Syslog Compliance & Remediation](../syslog-compliance/)
-- [SNMP Compliance & Remediation](../snmp-compliance/)
-- [Router-on-a-Stick (ROAS) Compliance](../roas-compliance/)
-- [F5 BIG-IP LTM Cloud Load Balancing](../f5-big-ip-ltm-lab/)
+- [VLAN Compliance & Remediation](../vlans-netmiko/)
+- [Access Port Compliance & Remediation](../access-ports-netmiko/)
+- [Trunk Port Compliance & Remediation](../trunk_ports-netmiko/)
+- [Interface Compliance & Remediation](../interface-netmiko/)
+- [Spanning Tree Protocol (STP) Compliance](../stp-netmiko/)
+- [Syslog Compliance & Remediation](../syslog-netmiko/)
+- [SNMP Compliance & Remediation](../snmp-netmiko/)
+- [Router-on-a-Stick (ROAS) Compliance](../roas-restconf/)
+- [HSRP First Hop Redundancy Compliance](../hsrp-netconf/)
+- [Static Routing Compliance](../static-routing-netconf/)
+- [NAT & PAT Compliance & Remediation](../nat-netconf/)
 
-**[Return to Main Repository README](../README.md)**
+**[Return to Main Repository README](../../README.md)**

@@ -1140,9 +1140,9 @@ The telemetry pipeline records five distinct operational events across `HQ-EDGE-
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **1. Pre-Check Pass** | `hsrp_compliance` | `hsrp_compliant` | `6 (INFO)` | `SUCCESS` | Standby Group 20 and VIP `192.168.20.1` match NetBox; bypassed. |
 | **2. Drift Detected** | `hsrp_compliance` | `hsrp_non_compliant` | `4 (WARN)` | `FAILED` | Missing HSRP standby group or VIP/preempt mismatch detected. |
-| **3. Remediation Push** | `hsrp_config` | `hsrp_automation`* | `6 (INFO)` | `SUCCESS` | Declarative YANG XML payload pushed via NETCONF `<edit-config>`. |
+| **3. Remediation Push** | `hsrp_config` | `hsrp_config` | `6 (INFO)` | `SUCCESS` | Declarative YANG XML payload pushed via NETCONF `<edit-config>`. |
 | **4. Post-Validation Pass** | `hsrp_compliance` | `hsrp_post_validation_success` | `6 (INFO)` | `SUCCESS` | Re-queried live NETCONF state confirms gateway is active on data plane. |
-| **5. Exception Capture** | `hsrp_config` | `hsrp_config`* | `6 (INFO)`† | `ERROR` | Catches NETCONF schema validation errors (`"None" is not a valid value`) without crashing. |
+| **5. Exception Capture** | `hsrp_config` | `hsrp_config` | `6 (INFO)` | `ERROR` | Catches NETCONF schema validation errors (`"None" is not a valid value`) without crashing. |
 
 ---
 
@@ -1187,7 +1187,7 @@ When HSRP Group 20 on `GigabitEthernet2.20` already matches NetBox specification
 ---
 
 #### 2. Configuration Drift Alert (`hsrp_non_compliant`)
-When an intended standby group is missing from the router (Group 20 absent on subinterface `GigabitEthernet2.20`), a `WARNING` (severity 4) alert is indexed with the failure diff. Note the casing asymmetry: the `interface` field keeps NetBox's CamelCase (`GigabitEthernet2.20`) while the `failures` string is lowercased by `check_hsrp()` (`gigabitethernet2.20`):
+When an intended standby group is missing from the router (e.g., Group 20 absent on subinterface `GigabitEthernet2.20`), a `WARNING` (severity 4) alert is indexed with the failure diff:
 
 ![Splunk HSRP Non-Compliant Drift](screenshots/splunk-non-compliant.png)
 
@@ -1227,7 +1227,7 @@ When an intended standby group is missing from the router (Group 20 absent on su
 ---
 
 #### 3. Targeted NETCONF Remediation Push (`hsrp_config`)
-Emitted immediately after the NETCONF `<edit-config>` RPC successfully applies Group 20, VIP `192.168.20.1`, and version 2 to subinterface `GigabitEthernet2.20`. This event originates from the **remediation handler**, so it carries no `protocol`, no `priority`, and no `rogue_configurations` and note the swapped `message="hsrp_automation"` / `component="hsrp_config"`:
+Emitted immediately after the NETCONF `<edit-config>` RPC successfully applies Group 20, VIP `192.168.20.1`, and version 2 to subinterface `GigabitEthernet2.20`:
 
 ![Splunk HSRP Configured Successfully](screenshots/splunk-configuration-successful.png)
 
@@ -1260,7 +1260,7 @@ Emitted immediately after the NETCONF `<edit-config>` RPC successfully applies G
 ---
 
 #### 4. Closed-Loop Post-Validation Success (`hsrp_post_validation_success`)
-Following remediation, the engine re-queries the running datastore via NETCONF. When the live standby state confirms Group 20 is active and matching NetBox parameters, post-validation success is indexed. Note this orchestrator event omits `rogue_configurations` (the post-validation `log_extra` does not set it, unlike the main loop):
+Following remediation, the engine re-queries the running datastore via NETCONF. When the live standby state confirms Group 20 is active and matching NetBox parameters, post-validation success is indexed:
 
 ![Splunk HSRP Post-Validation Success](screenshots/splunk-post-validation-successful.png)
 
@@ -1297,6 +1297,7 @@ Following remediation, the engine re-queries the running datastore via NETCONF. 
 ---
 
 #### 5. Exception & NETCONF Schema Fault Observability (`status: ERROR`)
+If an exception occurs during remediation (such as passing a `None` literal into a required YANG XML element: `Error: "None" is not a valid value`), the engine's `try...except` boundary catches the error and streams an `ERROR` event with full context:
 
 ![Splunk HSRP Exception Log](screenshots/splunk-try-exception-error.png)
 
@@ -1550,40 +1551,21 @@ jobs:
 
 ---
 
----
-
-## Conclusion & Engineering Takeaways
-
-This module demonstrates that First Hop Redundancy assurance is not a CLI problem it is a **data-model problem**, and the cleanest way to solve it is to stop scraping text and start reading the device's own structured state. By treating the router as a YANG resource tree and the HSRP contract as a NetBox declaration, the engine turns silent failover failures into a deterministic, observable, and reversible pipeline.
-
-Key architectural wins validated in this project include:
-1. **NETCONF-over-SSH, Not Screen-Scraped:** HSRP is the portfolio's only pure-NETCONF module. Parsing `<standby-list>` containers from an `xmltodict` payload removes the regex fragility that every CLI-scraping module carries, and the test suite proves it with synthetic XML fixtures rather than captured terminal text.
-2. **Two-Tier Diff Semantics:** Separating rogue group detection (`check_extra_hsrp`) from attribute parity (`check_hsrp`) keeps `critical_issues` (rogue groups) and `initial_issues` (drifted VIPs/priorities) strictly separated in the audit report a distinction that matters for NOC triage.
-3. **Atomic XML Remediation:** Because `configure_hsrp()` renders a complete `<native>` YANG payload and issues a single `edit_config` RPC, remediation is naturally idempotent re-running the same RPC is a no-op, and the entire group is reconciled in one atomic transaction.
-4. **Short-Circuit Validation:** The existence gate's early `return` in `check_hsrp()` keeps drift reports honest: a missing group yields exactly one `Missing Configuration` line, while an existing-but-wrong group yields the specific attribute mismatches (VIP, priority, preempt, version) the two failure classes never blur.
-
-### Next Steps & Future Enhancements
-To further evolve this module, the following are planned:
-- **VRRP/GLBP Support:** Extend the builder and template to parse `<vrrp>` and `<glbp>` YANG containers, applying the same two-tier diff engine to alternative FHRP protocols.
-- **NETCONF Reply Validation:** The current `edit_config` call discards the RPC reply; adding `reply.ok` assertion would catch schema rejections before logging SUCCESS.
-- **CI/CD Pipeline Integration:** Embed the 13-case suite into GitHub Actions to block PRs that regress the XML traversal or the two-tier diff logic.
-
----
-
 ### Return to Main Repository
 
 This module is part of a broader Network Automation Engine portfolio.
 
 **Explore other modules:**
-- [VLAN Compliance & Remediation](../vlan-compliance/)
-- [Access Port Compliance & Remediation](../access-ports/)
-- [Trunk Port Compliance & Remediation](../trunk-ports/)
-- [Interface Compliance & Remediation](../interface-compliance/)
-- [Spanning Tree Protocol (STP) Compliance](../stp-compliance/)
-- [Syslog Compliance & Remediation](../syslog-compliance/)
-- [SNMP Compliance & Remediation](../snmp-compliance/)
-- [Router-on-a-Stick (ROAS) Compliance](../roas-compliance/)
-- [OSPF Dynamic Routing Compliance](../ospf-compliance/)
-- [F5 BIG-IP LTM Cloud Load Balancing](../f5-big-ip-ltm-lab/)
+- [VLAN Compliance & Remediation](../vlans-netmiko/)
+- [Access Port Compliance & Remediation](../access-ports-netmiko/)
+- [Trunk Port Compliance & Remediation](../trunk_ports-netmiko/)
+- [Interface Compliance & Remediation](../interface-netmiko/)
+- [Spanning Tree Protocol (STP) Compliance](../stp-netmiko/)
+- [Syslog Compliance & Remediation](../syslog-netmiko/)
+- [SNMP Compliance & Remediation](../snmp-netmiko/)
+- [Router-on-a-Stick (ROAS) Compliance](../roas-restconf/)
+- [OSPF Dynamic Routing Compliance](../ospf-restconf/)
+- [Static Routing Compliance](../static-routing-netconf/)
+- [NAT & PAT Compliance & Remediation](../nat-netconf/)
 
-**[Return to Main Repository README](../README.md)**
+**[Return to Main Repository README](../../README.md)**

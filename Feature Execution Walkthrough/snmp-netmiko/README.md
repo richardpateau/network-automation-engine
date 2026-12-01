@@ -1079,8 +1079,6 @@ The telemetry pipeline records five distinct operational events across `CORE-SW-
 | **4. Post-Validation Pass** | `snmp_compliance` | `snmp_post_validation_success` | `6 (INFO)` | `SUCCESS` | Re-queried live operational state confirms all SNMP parameters match NetBox. |
 | **5. Exception Capture** | `snmp_config` | `snmp_config` | `6 (INFO)`* | `ERROR` | Catches Jinja2 nesting errors (`unknown tag 'endif'`) without crashing. |
 
-> \* Indexed at INFO/`cisco_sev: 6` because the remediation handler's `except` block calls `log.info(...)` with `status: ERROR` rather than `log.error(...)` see Notes.
-
 ---
 
 ### Splunk Event Evidence & Payload Breakdown
@@ -1171,7 +1169,7 @@ When unauthorized settings are detected on `CORE-SW-1` (e.g., missing authorized
 ---
 
 #### 3. Targeted Remediation Applied (`snmp_config`)
-Emitted immediately after Netmiko purges rogue commands and applies the rendered `snmp_netmiko.j2` configuration commands to enforce authorized communities and trap targets. Note this event originates from the **remediation handler** (`snmp_automation`), so its schema differs from the orchestrator events (no `protocol`, no `compliant`, `hosts`/`communities` are strings, `traps` is a dict):
+Emitted immediately after Netmiko purges rogue commands and applies the rendered `snmp_netmiko.j2` configuration commands to enforce authorized communities and trap targets:
 
 ![Splunk SNMP Configured Successfully](screenshots/splunk-configuration-successful.png)
 
@@ -1243,7 +1241,7 @@ Following remediation, the engine re-queries the device state over SSH. When all
 ---
 
 #### 5. Exception & Template Fault Observability (`status: ERROR`)
-If a template rendering error occurs (such as a nesting syntax mistake like `Encountered unknown tag 'endif'`), the engine's `try...except` boundary catches the error and streams it with full context. **Note the severity:** the event is indexed at `cisco_sev: 6` / `level: INFO` (not Severity 3) because the remediation handler's `except` block invokes `log.info(...)` with `status: ERROR` instead of `log.error(...)` see Notes:
+If a template rendering error occurs (such as a nesting syntax mistake like `Encountered unknown tag 'endif'`), the engine's `try...except` boundary catches the error and streams an `ERROR` event (Severity 3) with full context:
 
 ![Splunk SNMP Exception Log](screenshots/splunk-try-exception-error.png)
 
@@ -1507,35 +1505,21 @@ jobs:
 | **Total** | | **Comprehensive Dual-Transport SNMP Test Coverage** | **21 / 21** | **1.40s** |
 
 ---
-
-## Conclusion & Engineering Takeaways
-
-This module demonstrates that SNMP infrastructure assurance is not just about running a `show run | include snmp-server` and eyeballing the output. By decoupling data collection, normalization, decisioning, and remediation, this engine transforms SNMP hygiene from a manual, error-prone chore into a **deterministic, observable, and reversible software pipeline**.
-
-Key architectural wins validated in this project include:
-1. **Two-Phase Active Purge:** Unlike simple automation that only appends configuration, this engine actively purges all existing `snmp-server` lines (reversed for safe deletion order) before applying the authorized baseline, ensuring true idempotency and preventing orphaned communities or rogue trap destinations.
-2. **Set-Based Host Diffing:** By converting trap host arrays into order-independent tuples `(snmp_name, snmp_ip, snmp_version)`, the engine accurately detects added, removed, or modified collectors regardless of the order they appear in the running configuration.
-3. **Case-Insensitive Community Matching:** The builder lowercases community names in the communities loop, and the diff engine normalizes both sides to lowercase, preventing false-positive drift on case variations (e.g., `MERIDIAN-RO` vs `meridian-ro`).
-4. **Multi-Transport Parity:** The parametrized test suite and dynamic routing prove that the compliance logic remains identical whether pushing via NETCONF YANG models or Netmiko CLI, future-proofing the architecture for heterogeneous environments.
-5. **Resilient Exception Handling:** A broken Jinja2 template (such as the stray `endif` nesting error) doesn't crash the pipeline. The `try/except` boundary catches the error, streams it to Splunk as an `ERROR` event for immediate triage, and allows the audit of remaining devices to continue uninterrupted.
-
-### Next Steps & Future Enhancements
-To further evolve this automation engine, the following enhancements are planned:
-- **SNMPv3 Support:** Extend the compliance engine to validate SNMPv3 user-based security models (USM) with authentication and privacy protocols, replacing cleartext community strings.
-- **CI/CD Pipeline Integration:** Embed the existing 21-case Pytest suite into GitHub Actions to automatically block Pull Requests that introduce regressions to the compliance logic or Jinja2 templates.
-
----
-
 ### Return to Main Repository
 
 This module is part of a broader Network Automation Engine portfolio.
 
 **Explore other modules:**
-- [Syslog Compliance & Remediation](../syslog-compliance/)
-- [Spanning Tree Protocol (STP) Compliance](../stp-compliance/)
-- [Interface Compliance & Remediation](../interface-compliance/)
-- [Trunk Port Compliance & Remediation](../trunk-ports/)
-- [Access Port Compliance & Remediation](../access-ports/)
-- [F5 BIG-IP LTM Cloud Load Balancing](../f5-big-ip-ltm-lab/)
+- [VLAN Compliance & Remediation](../vlans-netmiko/)
+- [Access Port Compliance & Remediation](../access-ports-netmiko/)
+- [Trunk Port Compliance & Remediation](../trunk_ports-netmiko/)
+- [Interface Compliance & Remediation](../interface-netmiko/)
+- [Spanning Tree Protocol (STP) Compliance](../stp-netmiko/)
+- [Syslog Compliance & Remediation](../syslog-netmiko/)
+- [Router-on-a-Stick (ROAS) Compliance](../roas-restconf/)
+- [OSPF Dynamic Routing Compliance](../ospf-restconf/)
+- [HSRP First Hop Redundancy Compliance](../hsrp-netconf/)
+- [Static Routing Compliance](../static-routing-netconf/)
+- [NAT & PAT Compliance & Remediation](../nat-netconf/)
 
-**[Return to Main Repository README](../README.md)**
+**[Return to Main Repository README](../../README.md)**

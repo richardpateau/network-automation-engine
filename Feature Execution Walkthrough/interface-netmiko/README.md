@@ -920,9 +920,8 @@ The engine records five discrete operational transitions across managed interfac
 
 ### Splunk Event Evidence & Payload Breakdown
 
-#### 1. Pre‑Check Pass (`interface_compliant`)
-
-When an interface's live L1/L2 state and description already match NetBox intent on the initial scan, the engine logs an informational pass with zero failures and bypasses remediation entirely. Here the distribution uplink `Ethernet0/3` (`10.10.10.10`) was verified compliant against `should_be_up: True`:
+#### 1. Baseline Compliant Pass (`interface_compliant`)
+When an active trunk uplink (such as `Ethernet0/3`) already matches NetBox specifications on initial scan, an informational pass is indexed with zero failures:
 
 ![Splunk Interface Already Compliant](screenshots/splunk-already-compliant.png)
 
@@ -955,7 +954,7 @@ When an interface's live L1/L2 state and description already match NetBox intent
 }
 ```
 #### 2. Configuration Drift Alert (`interface_drift`)
-Triggered when a live interface state deviates from NetBox intent. On `CORE-SW-1`, spare port `Ethernet1/3` was left administratively **up** while NetBox declared `should_be_up: False`. The engine flags a `WARNING` (Cisco severity 4) with the exact L1/L2 diff:
+When an unallocated port (such as `Ethernet1/3`) is found active on the switch despite NetBox declaring `should_be_up: false`, a `WARNING` (severity 4) alert is indexed with the failure diff:
 
 ![Splunk Interface Drift Alert](screenshots/splunk-non-compliant.png)
 
@@ -1117,7 +1116,7 @@ description {{ i.description}}
 ```
 
 > **Enterprise Reliability Takeaway:**
-> By streaming both successful state changes **and unhandled template/transport exceptions** into Splunk, the automation engine gives operations teams real‑time visibility into silent failures — here, a broken Jinja2 block was caught and indexed at `02:42` instead of crashing the audit pipeline, then fixed and re‑validated at `02:53`–`02:57`.
+> By streaming both successful state changes **and unhandled template/transport exceptions** into Splunk, the automation engine gives operations teams real‑time visibility into silent failures here, a broken Jinja2 block was caught and indexed at `02:42` instead of crashing the audit pipeline, then fixed and re‑validated at `02:53`–`02:57`.
 
 ---
 
@@ -1314,30 +1313,21 @@ jobs:
 
 ---
 
-## Conclusion & Engineering Takeaways
-
-This module demonstrates that network interface compliance is not just about running a `show run` and eyeballing the output. By decoupling data collection, normalization, decisioning, and remediation, this engine transforms interface hygiene from a manual, error-prone chore into a **deterministic, observable, and reversible software pipeline**.
-
-Key architectural wins validated in this project include:
-1. **Phantom Hardware Detection:** The engine doesn't just check status; it validates physical existence. If NetBox declares an interface that the hardware doesn't support (e.g., `GigabitEthernet1/0` on an Ethernet-only chassis), Gate 1 short-circuits the check, preventing catastrophic command execution errors.
-2. **Zero-Touch Safety:** The `DRY_RUN` gating ensures that change-advisory boards (CABs) can review exact, rendered CLI payloads and projected state changes before any socket transmission occurs.
-3. **Closed-Loop Guarantees:** Pushing a config via Netmiko is not proof of compliance. Re-querying the device via Genie and re-running the diff engine guarantees the hardware actually accepted and applied the change, catching silent SFP or transceiver faults.
-4. **Resilient Exception Handling:** A broken Jinja2 template doesn't crash the pipeline. The `try/except` boundary catches the `TemplateSyntaxError`, streams it to Splunk as an `ERROR` event for immediate triage, and allows the audit of remaining interfaces to continue uninterrupted.
-
-### Next Steps & Future Enhancements
-To further evolve this automation engine, the following enhancements are planned:
-- **Multi-Vendor Abstraction:** Leverage Genie's vendor-agnostic parsing to extend this exact same compliance logic to Arista (EOS) and Juniper (Junos) platforms without rewriting the core diff engine.
-- **Advanced L2 Policy Validation:** Expand the compliance checks to validate Link Aggregation (LACP/EtherChannel) member states, speed/duplex mismatches, and dynamic MAC address learning limits.
-- **CI/CD Pipeline Integration:** Embed the existing 13-case Pytest suite into GitHub Actions to automatically block Pull Requests that introduce regressions to the compliance logic or Jinja2 templates.
-
----
-
 ### Return to Main Repository
 
-This module is part of a broader Network Automation Engine portfolio. 
+This module is part of a broader Network Automation Engine portfolio.
 
 **Explore other modules:**
-- [Trunk Port Compliance & Remediation](../trunk-ports/)
-- [F5 BIG-IP LTM Cloud Load Balancing](../f5-big-ip-ltm-lab/)
+- [VLAN Compliance & Remediation](../vlans-netmiko/)
+- [Access Port Compliance & Remediation](../access-ports-netmiko/)
+- [Trunk Port Compliance & Remediation](../trunk_ports-netmiko/)
+- [Spanning Tree Protocol (STP) Compliance](../stp-netmiko/)
+- [Syslog Compliance & Remediation](../syslog-netmiko/)
+- [SNMP Compliance & Remediation](../snmp-netmiko/)
+- [Router-on-a-Stick (ROAS) Compliance](../roas-restconf/)
+- [OSPF Dynamic Routing Compliance](../ospf-restconf/)
+- [HSRP First Hop Redundancy Compliance](../hsrp-netconf/)
+- [Static Routing Compliance](../static-routing-netconf/)
+- [NAT & PAT Compliance & Remediation](../nat-netconf/)
 
-**[Return to Main Repository README](../README.md)**
+**[Return to Main Repository README](../../README.md)**

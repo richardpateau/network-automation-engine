@@ -2,7 +2,7 @@
 
 ## Overview
 
-In enterprise campus networks, Layer 2 broadcast domain integrity is foundational. Unmanaged VLAN sprawl introduces severe security risks—rogue devices can pivot across unauthorized segments, while inconsistent naming conventions break downstream automation and complicate incident response. Furthermore, missing VLANs on distribution switches cause immediate connectivity outages for dependent services.
+In enterprise campus networks, Layer 2 broadcast domain integrity is foundational. Unmanaged VLAN sprawl introduces severe security risks rogue devices can pivot across unauthorized segments, while inconsistent naming conventions break downstream automation and complicate incident response. Furthermore, missing VLANs on distribution switches cause immediate connectivity outages for dependent services.
 
 The **VLAN Compliance & Automated Remediation** module is a production-grade, closed-loop automation engine designed to eliminate these risks. It enforces deterministic broadcast domain standards by reconciling live switch state against a **NetBox IPAM Source of Truth (SoT)**.
 
@@ -189,7 +189,7 @@ ACCESS-SW-1(config-vlan)# ex
 ```
 
 #### Normalized Builder Runtime Output:
-When the engine collected device state via `show vlan` and parsed it through pyATS/Genie, `build_vlan()` stripped the operational counters (state, active interfaces, remote SPAN), filtered non-numeric VLAN identifiers, and converted the running broadcast domains — the user VLAN `12`, the default VLAN `1`, and the legacy FDDI/token-ring defaults `1002–1005` that IOS still reports — into a standardized lookup dictionary. The unexpected presence of VLAN `12` (absent from NetBox intent) is what triggered the `vlan_drift` WARNING:
+When the engine collected device state via `show vlan` and parsed it through pyATS/Genie, `build_vlan()` stripped the operational counters (state, active interfaces, remote SPAN), filtered non-numeric VLAN identifiers, and converted the running broadcast domains the user VLAN `12`, the default VLAN `1`, and the legacy FDDI/token-ring defaults `1002–1005` that IOS still reports into a standardized lookup dictionary. The unexpected presence of VLAN `12` (absent from NetBox intent) is what triggered the `vlan_drift` WARNING:
 
 ![Build VLAN Runtime Output](screenshots/print-build-vlan.png)
 
@@ -419,7 +419,7 @@ Process finished with exit code 0
 
 Following the compliance assessment, every discrepancy detected across the switch is compiled into the unified engine report at `src/final_compliance_report.json`. Because the report aggregates all audit domains, a single device entry can carry VLAN drift *alongside* concurrent STP protocol drift in the same `initial_issues` array.
 
-When the NetBox-declared VLANs are absent from the device (Scenario A), `check_vlan()` catalogs each missing broadcast domain. With no VLANs present, `show spanning-tree` yields no STP instances, so `build_stp_global()` cannot detect an operating mode and returns `unknown` — which `check_stp_global()` then flags as a mode mismatch (and short-circuits on, per its early-return design). The interface-level `loop_guard` drift is contributed independently by `check_stp_interfaces()`:
+When the NetBox-declared VLANs are absent from the device (Scenario A), `check_vlan()` catalogs each missing broadcast domain. With no VLANs present, `show spanning-tree` yields no STP instances, so `build_stp_global()` cannot detect an operating mode and returns `unknown` which `check_stp_global()` then flags as a mode mismatch (and short-circuits on, per its early-return design). The interface-level `loop_guard` drift is contributed independently by `check_stp_interfaces()`:
 
 ![Final Compliance Report Initial Issues](screenshots/check-initial-issues.png)
 
@@ -914,7 +914,7 @@ When the compliance checker finds no drift, the engine bypasses remediation and 
 
 ## Unit Testing & Validation Framework
 
-A network automation engine is only as reliable as its test coverage. This project implements a comprehensive **pytest-based testing framework** that validates every component—from data parsing to compliance logic—ensuring deterministic behavior and preventing regressions.
+A network automation engine is only as reliable as its test coverage. This project implements a comprehensive **pytest-based testing framework** that validates every component from data parsing to compliance logic ensuring deterministic behavior and preventing regressions.
 
 ### Test Architecture
 
@@ -1156,21 +1156,6 @@ jobs:
 
 ---
 
-### Why Testing Matters for Network Automation
-
-1. **Prevents Production Outages:** Catching a `NoneType` error in testing is far better than crashing during a change window.
-2. **Enables Refactoring:** Comprehensive tests give confidence to optimize code without breaking functionality.
-3. **Documents Expected Behavior:** Test cases serve as living documentation of how each function should behave.
-4. **Accelerates Onboarding:** New engineers can read tests to understand component interactions.
-5. **Compliance Auditing:** Test logs prove that automation logic was validated before deployment (SOX, PCI-DSS, HIPAA).
-
----
-
-## Results & Operational Impact
-
-The implementation of this automated VLAN workflow transitions network operations from **error-prone, manual CLI configurations** to a **declarative, closed-loop reconciliation engine**. 
-
-By coupling NetBox with Cisco pyATS/Genie, Jinja2 templating, and Splunk HEC observability, the engine delivers verifiable, self-healing network state. Instead of assuming changes succeeded based on SSH exit codes, the engine treats compliance as an ongoing lifecycle: auditing running state against the Source of Truth, enforcing standardized naming, deploying atomic remediations, and validating the final state on the physical data plane.
 
 ### Quantitative Performance Metrics
 
@@ -1190,19 +1175,6 @@ By coupling NetBox with Cisco pyATS/Genie, Jinja2 templating, and Splunk HEC obs
 
 ---
 
-### Architectural Paradigm: Traditional Scripts vs. Closed-Loop Engine
-
-| Capability | Traditional / Manual Process | Network Automation Engine |
-| :--- | :--- | :--- |
-| **Source of Truth** | Disconnected spreadsheets, stale wikis, or switch runtime configs. | **NetBox IPAM** acts as the single authoritative source of truth. |
-| **State Evaluation** | Manual `show vlan brief` inspections across terminal windows. | Programmatic parsing using **Cisco pyATS / Genie** into normalized Python dictionaries. |
-| **Drift Detection** | Discovered reactively during outages or security audits. | **Real-time diff engine** isolates missing IDs and case-insensitive name mismatches. |
-| **Remediation** | Ad-hoc CLI typing with high typo risk (e.g., `Managemenent`). | Idempotent **Jinja2 templates** executed with pre-flight **Dry-Run** safety controls. |
-| **Validation** | Assumed successful if the console did not output an error. | **Closed-loop post-validation**: re-polls the device state to assert 100% compliance. |
-| **Audit Trail** | Unstructured local switch logs subject to buffer rollover. | Structured JSON telemetry streamed via **Splunk HEC** with standard Cisco severities. |
-
----
-
 ### Generated Compliance Artifacts
 
 Following every execution run, the engine exports structured audit artifacts alongside real-time Splunk indexing:
@@ -1210,23 +1182,6 @@ Following every execution run, the engine exports structured audit artifacts alo
 1. **`final_compliance_report.json`**: Machine-readable JSON summary containing initial issues, actions taken, and final validation statuses for programmatic integration into ITSM platforms (e.g., ServiceNow, Jira).
 2. **`network_compliance_report.txt`**: Human-readable technical audit report highlighting device hostname, compliance percentages, identified drift, and post-validation results.
 3. **`automation.log`**: Complete execution trail tracing session management, SSH handshakes, template rendering, and API interactions.
-
----
-
-## Conclusion & Engineering Takeaways
-
-This module demonstrates that VLAN management is not just about creating IDs and typing names. By decoupling data collection, normalization, decisioning, and remediation, this engine transforms Layer 2 hygiene from a manual, error-prone chore into a **deterministic, observable, and reversible software pipeline**.
-
-Key architectural wins validated in this project include:
-1. **Closed-Loop Verification:** Pushing a config via Netmiko is not proof of compliance. Re-querying the device via Genie and re-running the diff engine guarantees the hardware actually accepted and applied the change, catching silent syntax errors or mode conflicts.
-2. **Granular Remediation:** Instead of pushing a monolithic startup configuration that disrupts adjacent services, the engine constructs atomic config sets targeted strictly at drifted VLANs, minimizing blast radius during change windows.
-3. **Noise Filtering:** The builder intelligently filters out legacy FDDI/Token-Ring defaults (1002–1005) and Genie metadata, ensuring the compliance engine only evaluates relevant user-defined broadcast domains.
-4. **Resilient Exception Handling:** A broken Jinja2 template or SSH timeout doesn't crash the pipeline. The `try/except` boundary catches the error, streams it to Splunk as an `ERROR` event for immediate triage, and allows the audit of remaining VLANs to continue uninterrupted.
-
-### Next Steps & Future Enhancements
-To further evolve this automation engine, the following enhancements are planned:
-- **Multi-Vendor Abstraction:** Leverage Genie's vendor-agnostic parsing to extend this exact same compliance logic to Arista (EOS) and Juniper (Junos) platforms without rewriting the core diff engine.
-- **CI/CD Pipeline Integration:** Embed the existing Pytest suite into GitHub Actions to automatically block Pull Requests that introduce regressions to the compliance logic or Jinja2 templates.
 
 ---
 

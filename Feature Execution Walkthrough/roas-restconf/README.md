@@ -1014,7 +1014,7 @@ When a subinterface (such as `GigabitEthernet2.70` / VLAN 70) already matches Ne
 ---
 
 #### 2. Configuration Drift Alert (`roas_drift`)
-When an intended subinterface is missing from the router's running configuration (e.g., `GigabitEthernet2.70` absent), a `WARNING` (severity 4) alert is indexed with the detailed diff. Note the casing asymmetry: the `interface` field keeps NetBox's CamelCase (`GigabitEthernet2.70`) while the `failures` string is lowercased by `check_roas()` (`gigabitethernet2.70`):
+When an intended subinterface is missing from the router's running configuration (e.g., `GigabitEthernet2.70` absent), a `WARNING` (severity 4) alert is indexed with the detailed diff:
 
 ![Splunk ROAS Non-Compliant Drift](screenshots/splunk-non-compliant.png)
 
@@ -1051,7 +1051,7 @@ When an intended subinterface is missing from the router's running configuration
 ---
 
 #### 3. Targeted RESTCONF Remediation Push (`roas_config`)
-Emitted immediately after the RESTCONF HTTP PATCH request successfully provisions the subinterface with status code 200/204. This event originates from the **remediation handler** (`roas_automation`), so it carries no `protocol`, no `compliant`, and unlike the orchestrator events **no `transport`** field, and uses `ip` (combined) rather than `ip/mask`:
+Emitted immediately after the RESTCONF HTTP PATCH request successfully provisions the subinterface with status code 200/204:
 
 ![Splunk ROAS Configured Successfully](screenshots/splunk-configured-successfully.png)
 
@@ -1116,7 +1116,7 @@ Following remediation, the engine re-queries `/Cisco-IOS-XE-native:native/interf
 ---
 
 #### 5. Exception & Template Fault Observability (`status: ERROR`)
-If an exception occurs during remediation such as a missing template file the engine's `try...except` boundary catches the error and streams it with full context.
+If an exception occurs during remediation—such as a missing template file (`'restconf_roas.j2' not found in search path`)—the engine's `try...except` boundary catches the error and streams an `ERROR` event with full context:
 
 ![Splunk ROAS Exception Log](screenshots/splunk-try-exception-error.png)
 
@@ -1419,36 +1419,21 @@ jobs:
 
 ---
 
-## Conclusion & Engineering Takeaways
-
-Key architectural wins validated in this project include:
-
-1. **Model-Driven, Not Screen-Scraped:** ROAS is the portfolio's only pure-RESTCONF module. Parsing `encapsulation/dot1Q/vlan-id` and `ip/address/primary` from a JSON YANG payload removes the regex fragility that every CLI-scraping module carries, and the test suite proves it with synthetic YANG fixtures rather than captured terminal text.
-2. **Tag-Based SoT Classification:** Using a NetBox `roas` tag to select routing subinterfaces, rather than pattern-matching interface names, cleanly separates logical gateways from physical uplinks, loopbacks, and tunnels. The `ipaddress.ip_interface()` split at ingestion then guarantees the gateway IP and dotted-decimal mask are derived programmatically, never hand-typed.
-3. **Short-Circuit Diff Semantics:** The existence gate's early `return` is a deliberate design choice that keeps drift reports honest: a missing subinterface yields exactly one `Missing ROAS Interface` line, while an existing-but-wrong port yields *both* a VLAN and an IP mismatch, the two failure classes never blur.
-4. **Idempotent PATCH Upsert:** Because RESTCONF `PATCH` operates on a keyed resource, remediation needs neither the SNMP/Syslog `no`-command purge nor the Access-Port `default interface` wipe. Provisioning `2.20`–`2.70` is a single upsert per subinterface, and re-running it is a no-op, true idempotency by construction.
-5. **Closed-Loop Proof on the Data Plane:** The `DMI-5-CONFIG_I ... Configured from NETCONF/RESTCONF` console line plus the re-queried `show running-config` confirm the engine didn't just send a payload, it verified the router applied it.
-
-### Next Steps & Future Enhancements
-To further evolve this module, the following are planned:
-- **VRF-Aware ROAS:** Extend the SoT schema and YANG traversal to validate subinterfaces bound to non-default VRFs (`ip vrf forwarding`), the common multi-tenant branch pattern.
-- **IPv6 Subinterface Gateways:** Add `ipv6 address` YANG traversal and prefix/mask diffing alongside the current IPv4 `ip/address/primary` path.
-- **CI/CD Pipeline Integration:** Embed the 22-case suite into GitHub Actions to block PRs that regress the YANG traversal or the short-circuit diff.
-
----
-
 ### Return to Main Repository
 
 This module is part of a broader Network Automation Engine portfolio.
 
 **Explore other modules:**
-- [VLAN Compliance & Remediation](../vlan-compliance/)
-- [Access Port Compliance & Remediation](../access-ports/)
-- [Trunk Port Compliance & Remediation](../trunk-ports/)
-- [Interface Compliance & Remediation](../interface-compliance/)
-- [Spanning Tree Protocol (STP) Compliance](../stp-compliance/)
-- [Syslog Compliance & Remediation](../syslog-compliance/)
-- [SNMP Compliance & Remediation](../snmp-compliance/)
-- [F5 BIG-IP LTM Cloud Load Balancing](../f5-big-ip-ltm-lab/)
+- [VLAN Compliance & Remediation](../vlans-netmiko/)
+- [Access Port Compliance & Remediation](../access-ports-netmiko/)
+- [Trunk Port Compliance & Remediation](../trunk_ports-netmiko/)
+- [Interface Compliance & Remediation](../interface-netmiko/)
+- [Spanning Tree Protocol (STP) Compliance](../stp-netmiko/)
+- [Syslog Compliance & Remediation](../syslog-netmiko/)
+- [SNMP Compliance & Remediation](../snmp-netmiko/)
+- [OSPF Dynamic Routing Compliance](../ospf-restconf/)
+- [HSRP First Hop Redundancy Compliance](../hsrp-netconf/)
+- [Static Routing Compliance](../static-routing-netconf/)
+- [NAT & PAT Compliance & Remediation](../nat-netconf/)
 
-**[Return to Main Repository README](../README.md)**
+**[Return to Main Repository README](../../README.md)**
