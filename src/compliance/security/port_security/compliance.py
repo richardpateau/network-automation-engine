@@ -1,3 +1,4 @@
+from src.utils.helpers import safe_int
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.builders import build_port_security
 from src.collectors.cli.collector import collect_device_state
@@ -9,6 +10,7 @@ from src.core.settings import DRY_RUN
 def compliance_port_security(
     sesh, device_ip, context, device_state, device_result, log, transport
 ):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_ps = context.get("port_security", {})
     act_ps = build_port_security(device_state)
     ps_updated = False
@@ -74,6 +76,8 @@ def compliance_port_security(
             device_result["initial_issues"].extend(failures)
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     f"[DRY_RUN] Would Configure Port Security | {ps_str}"
                 )
@@ -87,13 +91,14 @@ def compliance_port_security(
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     ps_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         "Port Security Remediation Failed | " f"{ps_str}"
                     )
 
     if ps_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh, log)
+        new_state = collect_device_state(sesh)
         new_ps = build_port_security(new_state)
 
         if exp_ps:
@@ -131,7 +136,8 @@ def compliance_port_security(
                     },
                 )
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
             else:
                 log.info(
                     "port_security_post_validation_success",
@@ -145,4 +151,4 @@ def compliance_port_security(
                     "Port Security Configuration Post Validation Successful"
                     f" | {ps_str}"
                 )
-    return device_result
+    return device_result, feature_status

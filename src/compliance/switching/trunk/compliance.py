@@ -5,6 +5,7 @@ from src.collectors.cli.builders import build_trunk
 from src.compliance.switching.trunk.check import check_trunk
 from src.core.settings import DRY_RUN
 def compliance_trunk(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_trunk = context.get("trunk_ports", [])
     act_trunk = build_trunk(device_state)
     trunk_updated = False
@@ -54,7 +55,9 @@ def compliance_trunk(sesh, device_ip, context, device_state, device_result, log,
                 )
             }
         )
-        if DRY_RUN: 
+        if DRY_RUN:
+            if feature_status == OperationalStatus.SUCCESS.value:
+                feature_status = OperationalStatus.DRY_RUN.value
             device_result["actions_taken"].append(
                     "[DRY_RUN] Would Configure_Trunk Port | "
                     f"Interface: {trunk_interface} | "
@@ -68,7 +71,8 @@ def compliance_trunk(sesh, device_ip, context, device_state, device_result, log,
             if result.get("status") == OperationalStatus.SUCCESS.value:
                 trunk_updated = True
             else:
-                device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                feature_status = OperationalStatus.FAILED_CONFIG.value
+                device_result["status"] = feature_status
                 device_result["critical_issues"].append(
                         "Failed To Remediate Trunk Port Configuration | "
                         f"Interface: {trunk_interface} | "
@@ -100,7 +104,8 @@ def compliance_trunk(sesh, device_ip, context, device_state, device_result, log,
 
             if not ok:
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
                 log.error(
                     "trunk_interface_post_validation_failed",
                     extra={
@@ -125,4 +130,4 @@ def compliance_trunk(sesh, device_ip, context, device_state, device_result, log,
                         "detail": "Trunk Interface Configuration Post Validation Successful"
                     }
                 )
-    return device_result
+    return device_result, feature_status

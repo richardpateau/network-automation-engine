@@ -6,6 +6,7 @@ from src.compliance.switching.interface.check import check_interface
 from src.core.settings import DRY_RUN
 
 def compliance_interface(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_interfaces = context.get("interfaces", [])
     act_interfaces = build_interface(device_state)
     interfaces_updated = False
@@ -61,6 +62,8 @@ def compliance_interface(sesh, device_ip, context, device_state, device_result, 
             }
         )
         if DRY_RUN:
+            if feature_status == OperationalStatus.SUCCESS.value:
+                feature_status = OperationalStatus.DRY_RUN.value
             device_result["actions_taken"].append(
                     "[DRY_RUN] Would Configure Interface | "
                     f"Interface: {interface} | Description: {description} | "
@@ -74,7 +77,8 @@ def compliance_interface(sesh, device_ip, context, device_state, device_result, 
             if result.get("status") == OperationalStatus.SUCCESS.value:
                 interfaces_updated = True
             else:
-                device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                feature_status = OperationalStatus.FAILED_CONFIG.value
+                device_result["status"] = feature_status
                 device_result["critical_issues"].append(
                         "Failed To Remediate Interface Configuration | "
                         f"Interface: {interface} | Description: {description} | "
@@ -108,7 +112,8 @@ def compliance_interface(sesh, device_ip, context, device_state, device_result, 
 
             if not ok:
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
                 log.error(
                     "interface_post_validation_failed",
                     extra={
@@ -132,4 +137,4 @@ def compliance_interface(sesh, device_ip, context, device_state, device_result, 
                         "detail": "Interface Configuration Post Validation Successful"
                     }
                 )
-    return device_result
+    return device_result, feature_status

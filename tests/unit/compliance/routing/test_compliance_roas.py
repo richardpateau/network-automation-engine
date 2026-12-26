@@ -50,6 +50,7 @@ def mock_transport():
 
 @patch("src.compliance.routing.roas.compliance.build_roas")
 @patch("src.compliance.routing.roas.compliance.check_roas")
+@patch("src.compliance.routing.roas.compliance.DRY_RUN", False)
 def test_compliance_roas_already_compliant(
     mock_check_roas,
     mock_build_roas,
@@ -62,9 +63,10 @@ def test_compliance_roas_already_compliant(
     mock_build_roas.return_value = {}
     mock_check_roas.return_value = (True, [])
 
-    result = compliance_roas(
+    result, feature_status = compliance_roas(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.info.assert_called_once()
     mock_log.warning.assert_not_called()
@@ -77,6 +79,7 @@ def test_compliance_roas_already_compliant(
 @patch("src.compliance.routing.roas.compliance.configure_roas")
 @patch("src.compliance.routing.roas.compliance.build_roas")
 @patch("src.compliance.routing.roas.compliance.check_roas")
+@patch("src.compliance.routing.roas.compliance.DRY_RUN", False)
 def test_compliance_roas_non_compliant_and_config_success(
     mock_check_roas,
     mock_build_roas,
@@ -93,9 +96,10 @@ def test_compliance_roas_non_compliant_and_config_success(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "ROAS Successfully Configured",
     }
-    result = compliance_roas(
+    result, feature_status = compliance_roas(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     assert any("ROAS VLAN Mismatch" in r for r in result["initial_issues"])
@@ -106,6 +110,7 @@ def test_compliance_roas_non_compliant_and_config_success(
 @patch("src.compliance.routing.roas.compliance.configure_roas")
 @patch("src.compliance.routing.roas.compliance.build_roas")
 @patch("src.compliance.routing.roas.compliance.check_roas")
+@patch("src.compliance.routing.roas.compliance.DRY_RUN", False)
 def test_compliance_roas_config_failed(
     mock_check_roas,
     mock_build_roas,
@@ -123,9 +128,10 @@ def test_compliance_roas_config_failed(
         "summary": "Failed to Configure ROAS",
     }
 
-    result = compliance_roas(
+    result, feature_status = compliance_roas(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     assert any("ROAS VLAN Mismatch" in r for r in result["initial_issues"])
@@ -138,6 +144,7 @@ def test_compliance_roas_config_failed(
 @patch("src.compliance.routing.roas.compliance.configure_roas")
 @patch("src.compliance.routing.roas.compliance.build_roas")
 @patch("src.compliance.routing.roas.compliance.check_roas")
+@patch("src.compliance.routing.roas.compliance.DRY_RUN", False)
 def test_compliance_roas_post_validation_successful(
     mock_check_roas,
     mock_build_roas,
@@ -157,9 +164,10 @@ def test_compliance_roas_post_validation_successful(
     }
     mock_collect_restconf_state.return_value = {}
 
-    result = compliance_roas(
+    result, feature_status = compliance_roas(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     assert any("ROAS VLAN Mismatch" in r for r in result["initial_issues"])
@@ -176,6 +184,7 @@ def test_compliance_roas_post_validation_successful(
 @patch("src.compliance.routing.roas.compliance.configure_roas")
 @patch("src.compliance.routing.roas.compliance.build_roas")
 @patch("src.compliance.routing.roas.compliance.check_roas")
+@patch("src.compliance.routing.roas.compliance.DRY_RUN", False)
 def test_compliance_roas_post_validation_failed(
     mock_check_roas,
     mock_build_roas,
@@ -195,9 +204,10 @@ def test_compliance_roas_post_validation_failed(
     }
     mock_collect_restconf_state.return_value = {}
 
-    result = compliance_roas(
+    result, feature_status = compliance_roas(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.warning.assert_called_once()
     mock_log.error.assert_called_once()
@@ -208,10 +218,12 @@ def test_compliance_roas_post_validation_failed(
     assert result["status"] == OperationalStatus.FAILED_VALIDATION.value
 
 
+@patch("src.compliance.routing.roas.compliance.DRY_RUN", False)
 def test_compliance_roas_empty(mock_sesh, mock_device_result, mock_log, mock_transport):
-    result = compliance_roas(
+    result, feature_status = compliance_roas(
         mock_sesh, "192.168.1.1", {"roas": {}}, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["actions_taken"] == []
     assert result["initial_issues"] == []
@@ -241,9 +253,10 @@ def test_compliance_roas_dry_run(
     }
     mock_collect_restconf_state.return_value = {}
 
-    result = compliance_roas(
+    result, feature_status = compliance_roas(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_collect_restconf_state.assert_not_called()
     mock_configure_roas.assert_not_called()
@@ -256,6 +269,7 @@ def test_compliance_roas_dry_run(
 @patch("src.compliance.routing.roas.compliance.configure_roas")
 @patch("src.compliance.routing.roas.compliance.build_roas")
 @patch("src.compliance.routing.roas.compliance.check_roas")
+@patch("src.compliance.routing.roas.compliance.DRY_RUN", False)
 def test_compliance_roas_multiple_config(
     mock_check_roas,
     mock_build_roas,
@@ -295,9 +309,10 @@ def test_compliance_roas_multiple_config(
         "summary": "ROAS Successfully Configured",
     }
 
-    result = compliance_roas(
+    result, feature_status = compliance_roas(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     mock_configure_roas.assert_called_once()

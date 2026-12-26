@@ -58,6 +58,7 @@ def mock_context(exp_dhcp):
 
 @patch("src.compliance.services.dhcp.compliance.build_dhcp")
 @patch("src.compliance.services.dhcp.compliance.check_dhcp")
+@patch("src.compliance.services.dhcp.compliance.DRY_RUN", False)
 def test_compliance_dhcp_already_compliant(
     mock_check_dhcp,
     mock_build_dhcp,
@@ -69,9 +70,10 @@ def test_compliance_dhcp_already_compliant(
     mock_build_dhcp.return_value = {}
     mock_check_dhcp.return_value = (True, [])
 
-    result = compliance_dhcp(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_dhcp(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.info.assert_called_once()
     mock_log.warning.assert_not_called()
@@ -84,6 +86,7 @@ def test_compliance_dhcp_already_compliant(
 @patch("src.compliance.services.dhcp.compliance.configure_dhcp")
 @patch("src.compliance.services.dhcp.compliance.build_dhcp")
 @patch("src.compliance.services.dhcp.compliance.check_dhcp")
+@patch("src.compliance.services.dhcp.compliance.DRY_RUN", False)
 def test_compliance_dhcp_non_compliant_config_successful(
     mock_check_dhcp,
     mock_build_dhcp,
@@ -94,15 +97,16 @@ def test_compliance_dhcp_non_compliant_config_successful(
     mock_log,
 ):
     mock_build_dhcp.return_value = {}
-    mock_check_dhcp.return_value = (False, ["(DHCP) Mismatched Lease Duration"])
+    mock_check_dhcp.side_effect = [(False, ['(DHCP) Mismatched Lease Duration']), (True, [])]
     mock_configure_dhcp.return_value = {
         "status": OperationalStatus.SUCCESS.value,
         "summary": "DHCP Successfully Configured",
     }
 
-    result = compliance_dhcp(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_dhcp(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     assert any(
@@ -115,6 +119,7 @@ def test_compliance_dhcp_non_compliant_config_successful(
 @patch("src.compliance.services.dhcp.compliance.configure_dhcp")
 @patch("src.compliance.services.dhcp.compliance.build_dhcp")
 @patch("src.compliance.services.dhcp.compliance.check_dhcp")
+@patch("src.compliance.services.dhcp.compliance.DRY_RUN", False)
 def test_compliance_dhcp_non_compliant_config_failed(
     mock_check_dhcp,
     mock_build_dhcp,
@@ -131,9 +136,10 @@ def test_compliance_dhcp_non_compliant_config_failed(
         "summary": "Failed To Configure DHCP",
     }
 
-    result = compliance_dhcp(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_dhcp(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     assert any(
@@ -161,9 +167,10 @@ def test_compliance_dhcp_dry_run(
     mock_check_dhcp.return_value = (False, ["(DHCP) Mismatched Lease Duration"])
     mock_configure_dhcp.return_value = {}
 
-    result = compliance_dhcp(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_dhcp(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_log.warning.assert_called_once()
     mock_configure_dhcp.assert_not_called()
@@ -177,6 +184,7 @@ def test_compliance_dhcp_dry_run(
 @patch("src.compliance.services.dhcp.compliance.configure_dhcp")
 @patch("src.compliance.services.dhcp.compliance.build_dhcp")
 @patch("src.compliance.services.dhcp.compliance.check_dhcp")
+@patch("src.compliance.services.dhcp.compliance.DRY_RUN", False)
 def test_compliance_dhcp_post_validation_successful(
     mock_check_dhcp,
     mock_build_dhcp,
@@ -197,9 +205,10 @@ def test_compliance_dhcp_post_validation_successful(
         "summary": "DHCP Successfully Configured",
     }
 
-    result = compliance_dhcp(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_dhcp(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     mock_collect_netconf_state.assert_called_once()
@@ -219,6 +228,7 @@ def test_compliance_dhcp_post_validation_successful(
 @patch("src.compliance.services.dhcp.compliance.configure_dhcp")
 @patch("src.compliance.services.dhcp.compliance.build_dhcp")
 @patch("src.compliance.services.dhcp.compliance.check_dhcp")
+@patch("src.compliance.services.dhcp.compliance.DRY_RUN", False)
 def test_compliance_dhcp_post_validation_failed(
     mock_check_dhcp,
     mock_build_dhcp,
@@ -239,7 +249,8 @@ def test_compliance_dhcp_post_validation_failed(
         "summary": "DHCP Successfully Configured",
     }
 
-    result = compliance_dhcp(mock_sesh, mock_context, {}, mock_device_result, mock_log)
+    result, feature_status = compliance_dhcp(mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport)
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.warning.assert_called_once()
     mock_collect_netconf_state.assert_called_once()
@@ -254,10 +265,12 @@ def test_compliance_dhcp_post_validation_failed(
     assert result["status"] == OperationalStatus.FAILED_VALIDATION.value
 
 
+@patch("src.compliance.services.dhcp.compliance.DRY_RUN", False)
 def test_compliance_dhcp_empty(mock_sesh, mock_device_result, mock_log):
-    result = compliance_dhcp(
-        mock_sesh, mock_sesh.device_ip, {"dhcp": {}}, {}, mock_device_result, mock_log
+    result, feature_status = compliance_dhcp(
+        mock_sesh, mock_sesh.device_ip, {"dhcp": {}}, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["initial_issues"] == []
     assert result["actions_taken"] == []

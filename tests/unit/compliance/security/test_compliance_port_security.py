@@ -43,7 +43,8 @@ def mock_context(exp_port_security):
 
 @patch("src.compliance.security.port_security.compliance.build_port_security")
 @patch("src.compliance.security.port_security.compliance.check_port_security")
-def test_compliance_dai_already_compliant(
+@patch("src.compliance.security.port_security.compliance.DRY_RUN", False)
+def test_compliance_port_security_already_compliant(
 		mock_check_port_security, mock_build_port_security, mock_sesh, mock_context, 
 		mock_device_result, mock_log
 	):
@@ -51,10 +52,11 @@ def test_compliance_dai_already_compliant(
 	mock_build_port_security.return_value = {}
 	mock_check_port_security.return_value = (True, [])
 
-	result = compliance_port_security(
+	result, feature_status = compliance_port_security(
 			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, 
-			mock_log 
+			mock_log, mock_sesh.transport
 		)
+	assert feature_status == OperationalStatus.SUCCESS.value
 
 	mock_log.info.assert_called_once()
 	mock_log.warning.assert_not_called()
@@ -64,21 +66,23 @@ def test_compliance_dai_already_compliant(
 @patch("src.compliance.security.port_security.compliance.configure_port_security")
 @patch("src.compliance.security.port_security.compliance.build_port_security")
 @patch("src.compliance.security.port_security.compliance.check_port_security")
-def test_compliance_dai_non_compliant_config_successful(
-		mock_configure_port_security,mock_check_port_security, mock_build_port_security, 
+@patch("src.compliance.security.port_security.compliance.DRY_RUN", False)
+def test_compliance_port_security_non_compliant_config_successful(
+		mock_check_port_security,mock_build_port_security, mock_configure_port_security,
 		mock_sesh, mock_context, mock_device_result, mock_log
 	):
 	
 	mock_build_port_security.return_value = {}
-	mock_check_port_security.return_value = (False, ["(Port Security) Mismatched Maximum Allowed"])
+	mock_check_port_security.side_effect = [(False, ['(Port Security) Mismatched Maximum Allowed']), (True, [])]
 	mock_configure_port_security.return_value = {
 		"status": OperationalStatus.SUCCESS.value,
 		"summary": "Port Security Successfully Configured"
 	}
 
-	result = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+	result, feature_status = compliance_port_security(
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 		)
+	assert feature_status == OperationalStatus.SUCCESS.value
 
 	mock_log.warning.assert_called_once()
 	assert any("(Port Security) Mismatched Maximum Allowed" in r for r in result["initial_issues"])
@@ -88,8 +92,9 @@ def test_compliance_dai_non_compliant_config_successful(
 @patch("src.compliance.security.port_security.compliance.configure_port_security")
 @patch("src.compliance.security.port_security.compliance.build_port_security")
 @patch("src.compliance.security.port_security.compliance.check_port_security")
-def test_compliance_dai_config_failed(
-		mock_check_port_security, mock_build_port_security, mock_configure_port_security
+@patch("src.compliance.security.port_security.compliance.DRY_RUN", False)
+def test_compliance_port_security_config_failed(
+		mock_check_port_security, mock_build_port_security, mock_configure_port_security,
 		mock_sesh, mock_context, mock_device_result, mock_log
 	):
 	
@@ -100,9 +105,10 @@ def test_compliance_dai_config_failed(
 		"summary": "Failed To Configure Port Security"
 	}
 
-	result = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+	result, feature_status = compliance_port_security(
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 		)
+	assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
 	mock_log.warning.assert_called_once()
 	assert any("(Port Security) Mismatched Maximum Allowed" in r for r in result["initial_issues"])
@@ -114,7 +120,7 @@ def test_compliance_dai_config_failed(
 @patch("src.compliance.security.port_security.compliance.configure_port_security")
 @patch("src.compliance.security.port_security.compliance.build_port_security")
 @patch("src.compliance.security.port_security.compliance.check_port_security")
-def test_compliance_dai_dry_run(
+def test_compliance_port_security_dry_run(
 		mock_check_port_security, mock_build_port_security, mock_configure_port_security,
 		mock_sesh, mock_context, mock_device_result, mock_log
 	):
@@ -123,9 +129,10 @@ def test_compliance_dai_dry_run(
 	mock_check_port_security.return_value = (False, ["(Port Security) Mismatched Maximum Allowed"])
 	mock_configure_port_security.return_value = {}
 
-	result = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+	result, feature_status = compliance_port_security(
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 		)
+	assert feature_status == OperationalStatus.DRY_RUN.value
 
 	mock_log.warning.assert_called_once()
 	mock_configure_port_security.assert_not_called()
@@ -136,7 +143,8 @@ def test_compliance_dai_dry_run(
 @patch("src.compliance.security.port_security.compliance.configure_port_security")
 @patch("src.compliance.security.port_security.compliance.build_port_security")
 @patch("src.compliance.security.port_security.compliance.check_port_security")
-def test_compliance_dai_post_validation_successful(
+@patch("src.compliance.security.port_security.compliance.DRY_RUN", False)
+def test_compliance_port_security_post_validation_successful(
 		mock_check_port_security, mock_build_port_security, mock_configure_port_security, 
 		mock_collect_device_state, mock_sesh, mock_context, mock_device_result, mock_log
 	):
@@ -150,9 +158,10 @@ def test_compliance_dai_post_validation_successful(
 		"summary": "Port Security Successfully Configured"
 	}
 	mock_collect_device_state.return_value = {}
-	result = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+	result, feature_status = compliance_port_security(
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 		)
+	assert feature_status == OperationalStatus.SUCCESS.value
 
 	mock_log.warning.assert_called_once()
 	mock_collect_device_state.assert_called_once()
@@ -166,7 +175,8 @@ def test_compliance_dai_post_validation_successful(
 @patch("src.compliance.security.port_security.compliance.configure_port_security")
 @patch("src.compliance.security.port_security.compliance.build_port_security")
 @patch("src.compliance.security.port_security.compliance.check_port_security")
-def test_compliance_dai_post_validation_failed(
+@patch("src.compliance.security.port_security.compliance.DRY_RUN", False)
+def test_compliance_port_security_post_validation_failed(
 		mock_check_port_security, mock_build_port_security, mock_configure_port_security, 
 		mock_collect_device_state, mock_sesh, mock_context, mock_device_result, mock_log
 	):
@@ -180,9 +190,10 @@ def test_compliance_dai_post_validation_failed(
 		"summary": "Port Security Successfully Configured"
 	}
 	mock_collect_device_state.return_value = {}
-	result = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+	result, feature_status = compliance_port_security(
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 		)
+	assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
 	mock_log.warning.assert_called_once()
 	mock_collect_device_state.assert_called_once()
@@ -192,13 +203,15 @@ def test_compliance_dai_post_validation_failed(
 	assert any("(Port Security) Mismatched Maximum Allowed" in r for r in result["critical_issues"])
 	assert result["status"] == OperationalStatus.FAILED_VALIDATION.value 
 
-def test_compliance_dai_empty(
+@patch("src.compliance.security.port_security.compliance.DRY_RUN", False)
+def test_compliance_port_security_empty(
 		mock_sesh, mock_device_result, mock_log 
 	):
 
-	result = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, {"port_security": {}}, {}, mock_device_result, mock_log
+	result, feature_status = compliance_port_security(
+			mock_sesh, mock_sesh.device_ip, {"port_security": {}}, {}, mock_device_result, mock_log, mock_sesh.transport
 		)
+	assert feature_status == OperationalStatus.SUCCESS.value
 
 	assert result["initial_issues"] == []
 	assert result["actions_taken"] == []

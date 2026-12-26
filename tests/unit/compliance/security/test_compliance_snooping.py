@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import MagicMock, patch
-from src.compliance.security.dhcp_snooping import compliance_snooping
+from src.compliance.security.dhcp_snooping.compliance import compliance_snooping
 from src.core.enums import OperationalStatus
 
 
@@ -46,6 +46,7 @@ def mock_context(exp_snooping):
 
 @patch("src.compliance.security.dhcp_snooping.compliance.build_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.check_snooping")
+@patch("src.compliance.security.dhcp_snooping.compliance.DRY_RUN", False)
 def test_compliance_snooping_already_compliant(
     mock_check_snooping,
     mock_build_snooping,
@@ -57,9 +58,10 @@ def test_compliance_snooping_already_compliant(
     mock_build_snooping.return_value = {}
     mock_check_snooping.return_value = (True, [])
 
-    result = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_snooping(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.info.assert_called_once()
     mock_log.warning.assert_not_called()
@@ -73,28 +75,27 @@ def test_compliance_snooping_already_compliant(
 @patch("src.compliance.security.dhcp_snooping.compliance.configure_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.build_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.check_snooping")
+@patch("src.compliance.security.dhcp_snooping.compliance.DRY_RUN", False)
 def test_compliance_snooping_non_compliant_configuration_successful(
-    mock_configure_snooping,
     mock_check_snooping,
     mock_build_snooping,
+    mock_configure_snooping,
     mock_sesh,
     mock_context,
     mock_device_result,
     mock_log,
 ):
     mock_build_snooping.return_value = {}
-    mock_check_snooping.return_value = (
-        False,
-        ["(DHCP Snooping) Missing VLAN(s) On Device"],
-    )
+    mock_check_snooping.side_effect = [(False, ['(DHCP Snooping) Missing VLAN(s) On Device']), (True, [])]
     mock_configure_snooping.return_value = {
         "status": OperationalStatus.SUCCESS.value,
         "summary": "DHCP Snooping Successfully Configured",
     }
 
-    result = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_snooping(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     assert any(
@@ -110,10 +111,11 @@ def test_compliance_snooping_non_compliant_configuration_successful(
 @patch("src.compliance.security.dhcp_snooping.compliance.configure_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.build_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.check_snooping")
+@patch("src.compliance.security.dhcp_snooping.compliance.DRY_RUN", False)
 def test_compliance_snooping_non_compliant_and_configuration_failed(
-    mock_configure_snooping,
     mock_check_snooping,
     mock_build_snooping,
+    mock_configure_snooping,
     mock_sesh,
     mock_context,
     mock_device_result,
@@ -129,9 +131,10 @@ def test_compliance_snooping_non_compliant_and_configuration_failed(
         "summary": "Failed to Configure DHCP Snooping",
     }
 
-    result = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_snooping(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     assert any(
@@ -153,9 +156,9 @@ def test_compliance_snooping_non_compliant_and_configuration_failed(
 @patch("src.compliance.security.dhcp_snooping.compliance.build_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.check_snooping")
 def test_compliance_snooping_dry_run(
-    mock_configure_snooping,
     mock_check_snooping,
     mock_build_snooping,
+    mock_configure_snooping,
     mock_sesh,
     mock_context,
     mock_device_result,
@@ -168,9 +171,10 @@ def test_compliance_snooping_dry_run(
     )
     mock_configure_snooping.return_value = {}
 
-    result = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_snooping(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_log.warning.assert_called_once()
     mock_configure_snooping.assert_not_called()
@@ -187,11 +191,12 @@ def test_compliance_snooping_dry_run(
 @patch("src.compliance.security.dhcp_snooping.compliance.configure_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.build_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.check_snooping")
+@patch("src.compliance.security.dhcp_snooping.compliance.DRY_RUN", False)
 def test_compliance_snooping_post_validation_success(
-    mock_collect_device_state,
-    mock_configure_snooping,
     mock_check_snooping,
     mock_build_snooping,
+    mock_configure_snooping,
+    mock_collect_device_state,
     mock_sesh,
     mock_context,
     mock_device_result,
@@ -208,9 +213,10 @@ def test_compliance_snooping_post_validation_success(
     }
     mock_collect_device_state.return_value = {}
 
-    result = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_snooping(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     mock_configure_snooping.assert_called_once()
@@ -233,11 +239,12 @@ def test_compliance_snooping_post_validation_success(
 @patch("src.compliance.security.dhcp_snooping.compliance.configure_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.build_snooping")
 @patch("src.compliance.security.dhcp_snooping.compliance.check_snooping")
+@patch("src.compliance.security.dhcp_snooping.compliance.DRY_RUN", False)
 def test_compliance_snooping_post_validation_failed(
-    mock_collect_device_state,
-    mock_configure_snooping,
     mock_check_snooping,
     mock_build_snooping,
+    mock_configure_snooping,
+    mock_collect_device_state,
     mock_sesh,
     mock_context,
     mock_device_result,
@@ -254,9 +261,10 @@ def test_compliance_snooping_post_validation_failed(
     }
     mock_collect_device_state.return_value = {}
 
-    result = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+    result, feature_status = compliance_snooping(
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
     )
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.warning.assert_called_once()
     mock_configure_snooping.assert_called_once()
@@ -275,15 +283,17 @@ def test_compliance_snooping_post_validation_failed(
     assert result["status"] == OperationalStatus.FAILED_VALIDATION.value
 
 
+@patch("src.compliance.security.dhcp_snooping.compliance.DRY_RUN", False)
 def test_compliance_snooping_empty(mock_sesh, mock_device_result, mock_log):
-    result = compliance_snooping(
+    result, feature_status = compliance_snooping(
         mock_sesh,
         mock_sesh.device_ip,
         {"dhcp_snooping": {}},
         {},
         mock_device_result,
-        mock_log,
+        mock_log, mock_sesh.transport,
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["actions_taken"] == []
     assert result["initial_issues"] == []

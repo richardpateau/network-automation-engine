@@ -7,6 +7,7 @@ from src.core.settings import DRY_RUN
 
 
 def compliance_dhcp(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_dhcp = context.get("dhcp", {})
     act_dhcp = build_dhcp(device_state)
     dhcp_updated = False
@@ -85,9 +86,11 @@ def compliance_dhcp(sesh, device_ip, context, device_state, device_result, log, 
                 },
             )
 
-            device_result["initial_issues"].extend_ip(failures)
+            device_result["initial_issues"].extend(failures)
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     f"[DRY_RUN] Would Configure DHCP | {summary_str}"
                 )
@@ -102,7 +105,8 @@ def compliance_dhcp(sesh, device_ip, context, device_state, device_result, log, 
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     dhcp_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         f"Failed To Remediate DHCP | {summary_str}"
                     )
@@ -146,8 +150,9 @@ def compliance_dhcp(sesh, device_ip, context, device_state, device_result, log, 
                 },
             )
 
-            device_result["critical_issues"].extend_ip(failures)
-            device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+            device_result["critical_issues"].extend(failures)
+            feature_status = OperationalStatus.FAILED_VALIDATION.value
+            device_result["status"] = feature_status
 
         else:
             log.info(
@@ -163,4 +168,4 @@ def compliance_dhcp(sesh, device_ip, context, device_state, device_result, log, 
                 "DHCP Configuration Post Validation Successful | " f"{summary_str}"
             )
 
-    return device_result
+    return device_result, feature_status

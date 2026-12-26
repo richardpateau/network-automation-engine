@@ -64,15 +64,17 @@ def actual_hsrp():
 @patch("src.compliance.routing.hsrp.compliance.check_extra_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.build_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.check_hsrp")
+@patch("src.compliance.routing.hsrp.compliance.DRY_RUN", False)
 def test_compliance_hsrp_already_compliant(
        mock_check_hsrp, mock_build_hsrp, mock_check_extra_hsrp, mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
 ):
     mock_build_hsrp.return_value = {}
     mock_check_hsrp.return_value = (True, [])
     mock_check_extra_hsrp.return_value = (True, [])
-    result = compliance_hsrp(
+    result, feature_status = compliance_hsrp(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["initial_issues"] == []
     assert any("Already Compliant" in a for a in result["actions_taken"])
@@ -83,6 +85,7 @@ def test_compliance_hsrp_already_compliant(
 @patch("src.compliance.routing.hsrp.compliance.configure_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.build_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.check_hsrp")
+@patch("src.compliance.routing.hsrp.compliance.DRY_RUN", False)
 def test_compliance_hsrp_non_compliant_and_config_successful(
         mock_check_hsrp, mock_build_hsrp, mock_configure_hsrp, mock_sesh,
         mock_context, mock_device_result, mock_log, mock_transport
@@ -94,9 +97,10 @@ def test_compliance_hsrp_non_compliant_and_config_successful(
         "summary": "HSRP Configuration Successful"
     }
 
-    result = compliance_hsrp(
+    result, feature_status = compliance_hsrp(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_configure_hsrp.assert_called_once()
     mock_log.warning.assert_called()
@@ -108,6 +112,7 @@ def test_compliance_hsrp_non_compliant_and_config_successful(
 @patch("src.compliance.routing.hsrp.compliance.configure_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.build_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.check_hsrp")
+@patch("src.compliance.routing.hsrp.compliance.DRY_RUN", False)
 def test_compliance_hsrp_configuration_failed(
         mock_check_hsrp, mock_build_hsrp, mock_configure_hsrp, mock_sesh,
         mock_context, mock_device_result, mock_log, mock_transport
@@ -119,9 +124,10 @@ def test_compliance_hsrp_configuration_failed(
         "summary": "HSRP Configuration Failed"
     }
 
-    result = compliance_hsrp(
+    result, feature_status = compliance_hsrp(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     mock_configure_hsrp.assert_called_once()
@@ -135,6 +141,7 @@ def test_compliance_hsrp_configuration_failed(
 @patch("src.compliance.routing.hsrp.compliance.configure_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.build_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.check_hsrp")
+@patch("src.compliance.routing.hsrp.compliance.DRY_RUN", False)
 def test_compliance_hsrp_post_validation_successful(
         mock_check_hsrp, mock_build_hsrp, mock_configure_hsrp, mock_collect_netconf_state,
         mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
@@ -146,9 +153,10 @@ def test_compliance_hsrp_post_validation_successful(
         "summary": "HSRP Configuration Successful"
     }
     mock_collect_netconf_state.return_value = {}
-    result = compliance_hsrp(
+    result, feature_status = compliance_hsrp(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     assert any("(HSRP) Mismatched Virtual IP" in r for r in result["initial_issues"])
@@ -165,6 +173,7 @@ def test_compliance_hsrp_post_validation_successful(
 @patch("src.compliance.routing.hsrp.compliance.configure_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.build_hsrp")
 @patch("src.compliance.routing.hsrp.compliance.check_hsrp")
+@patch("src.compliance.routing.hsrp.compliance.DRY_RUN", False)
 def test_compliance_hsrp_post_validation_failed(
         mock_check_hsrp, mock_build_hsrp, mock_configure_hsrp, mock_collect_netconf_state,
         mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
@@ -179,9 +188,10 @@ def test_compliance_hsrp_post_validation_failed(
     }
     mock_collect_netconf_state.return_value = {}
 
-    result = compliance_hsrp(
+    result, feature_status = compliance_hsrp(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.warning.assert_called_once()
     mock_log.error.assert_called_once()
@@ -194,14 +204,16 @@ def test_compliance_hsrp_post_validation_failed(
 
 
 @patch("src.compliance.routing.hsrp.compliance.build_hsrp")
+@patch("src.compliance.routing.hsrp.compliance.DRY_RUN", False)
 def test_compliance_hsrp_empty(
         mock_build_hsrp, mock_sesh, mock_log, mock_device_result, mock_transport
 ):
     mock_build_hsrp.return_value = {}
 
-    result = compliance_hsrp(
+    result, feature_status = compliance_hsrp(
         mock_sesh, "192.168.1.1", {"hsrp": []}, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["actions_taken"] == []
     assert result["initial_issues"] == []
@@ -220,9 +232,10 @@ def test_compliance_hsrp_dry_run(
     mock_build_hsrp.return_value = {}
     mock_check_hsrp.return_value = (False, ["(HSRP) Mismatched Virtual IP"])
     mock_configure_hsrp.return_value = {}
-    result = compliance_hsrp(
+    result, feature_status = compliance_hsrp(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_log.warning.assert_called()
     mock_configure_hsrp.assert_not_called()

@@ -12,6 +12,7 @@ from src.core.settings import DRY_RUN
 
 
 def compliance_snmp(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_snmp = context.get("snmp", {})
 
     if transport == "NETCONF":
@@ -84,6 +85,8 @@ def compliance_snmp(sesh, device_ip, context, device_state, device_result, log, 
             device_result["initial_issues"].extend(failures)
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     f"[DRY_RUN] Would Configure SNMP | {community_str}"
                 )
@@ -100,7 +103,8 @@ def compliance_snmp(sesh, device_ip, context, device_state, device_result, log, 
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     snmp_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         f"Failed To Remediate SNMP | {community_str}"
                     )
@@ -145,7 +149,8 @@ def compliance_snmp(sesh, device_ip, context, device_state, device_result, log, 
                 },
             )
             device_result["critical_issues"].extend(failures)
-            device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+            feature_status = OperationalStatus.FAILED_VALIDATION.value
+            device_result["status"] = feature_status
         else:
             log.info(
                 "snmp_post_validation_success",
@@ -158,4 +163,4 @@ def compliance_snmp(sesh, device_ip, context, device_state, device_result, log, 
             device_result["actions_taken"].append(
                 "SNMP Configuration Post Validation Successful | " f"{community_str}"
             )
-    return device_result
+    return device_result, feature_status

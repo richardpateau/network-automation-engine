@@ -1,9 +1,12 @@
+from src.core.enums import OperationalStatus
 from src.pipeline.resolver import resolve_pipeline
 
 def has_expected_config(feature, context):
 
 
     value = context.get(feature)
+    if value is None:
+        return False
 
     if feature in {
         "vlans",
@@ -114,7 +117,11 @@ def run_pipeline(
 
     device_role = str(device_role).lower().strip()
 
+    compliance_outcome = {}
+    device_result["compliance_outcome"] = compliance_outcome
+
     for feature in order:
+        compliance_outcome[feature] = "SKIPPED"
 
         feature_config = pipeline[feature]
         context_key = feature_config.get("context_key", feature)
@@ -130,6 +137,17 @@ def run_pipeline(
             )
             continue
 
+        # Role and intent skips are optional. Propagate failures through
+        # intermediate features even if they have no intended configuration.
+        for dependency in feature_config["depends_on"]:
+            outcome = compliance_outcome[dependency]
+            if outcome in {"FAILED", "BLOCKED", "UNKNOWN"}:
+                compliance_outcome[feature] = "BLOCKED"
+                log.warning("Blocking %s | Dependency %s is %s", feature, dependency, outcome)
+                break
+        if compliance_outcome[feature] == "BLOCKED":
+            continue
+
         if not has_expected_config(context_key, context):
             log.debug(
                 "Skipping feature | %s | No expected configuration",
@@ -140,7 +158,7 @@ def run_pipeline(
         compliance_function = feature_config["function"]
 
         try:
-            compliance_function(
+            _, status = compliance_function(
                 session,
                 device_ip,
                 context,
@@ -148,10 +166,21 @@ def run_pipeline(
                 device_result,
                 log,
                 transport,
-
             )
+            if status in {OperationalStatus.SUCCESS.value, OperationalStatus.DRY_RUN.value}:
+                compliance_outcome[feature] = status
+            elif status in {
+                OperationalStatus.FAILED_CONFIG.value,
+                OperationalStatus.FAILED_VALIDATION.value,
+                OperationalStatus.ERROR.value,
+            }:
+                compliance_outcome[feature] = "FAILED"
+            else:
+                compliance_outcome[feature] = "UNKNOWN"
+                device_result["critical_issues"].append(f"{feature} returned unknown status {status!r}")
 
         except Exception as e:
+            compliance_outcome[feature] = "FAILED"
             log.exception(
                 "Pipeline failed | %s | %s",
                 feature,

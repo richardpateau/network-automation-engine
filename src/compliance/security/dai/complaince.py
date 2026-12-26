@@ -7,6 +7,7 @@ from src.core.settings import DRY_RUN
 
 
 def compliance_dai(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_dai = context.get("dai", {})
     act_dai = build_dai(device_state)
     dai_updated = False
@@ -74,6 +75,8 @@ def compliance_dai(sesh, device_ip, context, device_state, device_result, log, t
             device_result["initial_issues"].extend(failures)
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     f"[DRY_RUN] Would Configure DAI | {dai_str}"
                 )
@@ -86,13 +89,14 @@ def compliance_dai(sesh, device_ip, context, device_state, device_result, log, t
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     dai_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         "DAI Configuration Remediation Failed | " f"{dai_str}"
                     )
 
     if dai_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh, log)
+        new_state = collect_device_state(sesh)
         new_dai = build_dai(new_state)
 
         if exp_dai:
@@ -126,7 +130,8 @@ def compliance_dai(sesh, device_ip, context, device_state, device_result, log, t
                     },
                 )
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
             else:
                 log.info(
                     "dai_post_validation_success",
@@ -139,4 +144,4 @@ def compliance_dai(sesh, device_ip, context, device_state, device_result, log, t
                 device_result["actions_taken"].append(
                     "DAI Configuration Post Validation Successful | " f"{dai_str}"
                 )
-    return device_result
+    return device_result, feature_status

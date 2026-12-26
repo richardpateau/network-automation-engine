@@ -7,6 +7,7 @@ from src.remediation.services.ntp import configure_ntp
 from src.core.settings import DRY_RUN
 
 def compliance_ntp(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_ntp = context.get("ntp", {})
     act_ntp = build_ntp(device_state)
     ntp_updated = False
@@ -57,6 +58,8 @@ def compliance_ntp(sesh, device_ip, context, device_state, device_result, log, t
             )
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     f"[DRY_RUN] Would Configure NTP | "
                     f"Server IP: {server_ip} | Key ID: {key_id} | "
@@ -71,7 +74,8 @@ def compliance_ntp(sesh, device_ip, context, device_state, device_result, log, t
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     ntp_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         f"Failed To Remediate NTP | "
                         f"Server IP: {server_ip} | Key ID: {key_id} | "
@@ -107,7 +111,8 @@ def compliance_ntp(sesh, device_ip, context, device_state, device_result, log, t
                 },
             )
             device_result["critical_issues"].extend(failures)
-            device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+            feature_status = OperationalStatus.FAILED_VALIDATION.value
+            device_result["status"] = feature_status
         else:
             device_result["actions_taken"].append(
                 f"NTP Post Validation Successful | "
@@ -122,4 +127,4 @@ def compliance_ntp(sesh, device_ip, context, device_state, device_result, log, t
                     "detail": "NTP Post Validation Successful",
                 },
             )
-    return device_result
+    return device_result, feature_status

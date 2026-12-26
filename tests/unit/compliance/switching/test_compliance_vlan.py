@@ -42,6 +42,7 @@ def mock_transport():
 
 @patch("src.compliance.switching.vlan.compliance.build_vlan")
 @patch("src.compliance.switching.vlan.compliance.check_vlan")
+@patch("src.compliance.switching.vlan.compliance.DRY_RUN", False)
 def test_compliance_vlan_already_compliant(
         mock_check_vlan, mock_build_vlan, mock_sesh, mock_context, mock_device_result,
         mock_log, mock_transport
@@ -50,9 +51,10 @@ def test_compliance_vlan_already_compliant(
     mock_build_vlan.return_value = {}
     mock_check_vlan.return_value = (True, [])
 
-    result = compliance_vlans(
+    result, feature_status = compliance_vlans(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_not_called()
     mock_log.info.assert_called_once()
@@ -77,9 +79,10 @@ def test_compliance_vlan_non_compliant_config_successful(
         "summary": "VLAN Configuration Successful"
     }
 
-    result = compliance_vlans(
+    result, feature_status = compliance_vlans(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     assert any("VLAN Name Mismatch" in r for r in result["initial_issues"])
@@ -102,9 +105,10 @@ def test_compliance_vlan_non_compliant_config_failed(
         "summary": "Failed To Configure VLAN"
     }
 
-    result = compliance_vlans(
+    result, feature_status = compliance_vlans(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     assert any("VLAN Name Mismatch" in r for r in result["initial_issues"])
@@ -125,9 +129,10 @@ def test_compliance_vlan_dry_run(
     mock_check_vlan.return_value = (False, ["VLAN Name Mismatch"])
     mock_configure_vlan.return_value = {}
 
-    result = compliance_vlans(
+    result, feature_status = compliance_vlans(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_log.warning.assert_called_once()
     mock_configure_vlan.assert_not_called()
@@ -154,9 +159,10 @@ def test_compliance_vlan_post_validation_successful(
     }
     mock_collect_device_state.return_value = {}
 
-    result = compliance_vlans(
+    result, feature_status = compliance_vlans(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     mock_collect_device_state.assert_called_once()
@@ -187,9 +193,10 @@ def test_compliance_vlan_post_validation_failed(
     }
     mock_collect_device_state.return_value = {}
 
-    result = compliance_vlans(
+    result, feature_status = compliance_vlans(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.warning.assert_called_once()
     mock_collect_device_state.assert_called_once()
@@ -200,13 +207,15 @@ def test_compliance_vlan_post_validation_failed(
     assert any("VLAN Name Mismatch" in r for r in result["critical_issues"])
     assert result["status"] == OperationalStatus.FAILED_VALIDATION.value
 
+@patch("src.compliance.switching.vlan.compliance.DRY_RUN", False)
 def test_compliance_vlan_empty(
         mock_sesh, mock_device_result, mock_log, mock_transport
     ):
 
-    result = compliance_vlans(
+    result, feature_status = compliance_vlans(
             mock_sesh, mock_sesh.device_ip, {"vlans": []}, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["initial_issues"] == []
     assert result["actions_taken"] == []

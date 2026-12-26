@@ -42,6 +42,7 @@ def mock_context(exp_interface):
 
 @patch("src.compliance.switching.interface.compliance.build_interface")
 @patch("src.compliance.switching.interface.compliance.check_interface")
+@patch("src.compliance.switching.interface.compliance.DRY_RUN", False)
 def test_compliance_interface_already_compliant(
         mock_check_interface, mock_build_interface, mock_sesh, mock_context, 
         mock_device_result, mock_log, mock_transport
@@ -50,9 +51,10 @@ def test_compliance_interface_already_compliant(
     mock_build_interface.return_value = {}
     mock_check_interface.return_value = (True, [])
 
-    result = compliance_interface(
+    result, feature_status = compliance_interface(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.info.assert_called_once()
     mock_log.warning.assert_not_called()
@@ -62,6 +64,7 @@ def test_compliance_interface_already_compliant(
 @patch("src.compliance.switching.interface.compliance.configure_interface")
 @patch("src.compliance.switching.interface.compliance.build_interface")
 @patch("src.compliance.switching.interface.compliance.check_interface")
+@patch("src.compliance.switching.interface.compliance.DRY_RUN", False)
 def test_compliance_interface_non_compliant_config_successful(
         mock_check_interface, mock_build_interface, mock_configure_interface,
         mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
@@ -73,9 +76,10 @@ def test_compliance_interface_non_compliant_config_successful(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "Interface Configuration Successful"
     }
-    result = compliance_interface(
+    result, feature_status = compliance_interface(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     assert any("Mismatched Interface State" in r for r in result["initial_issues"])
@@ -85,6 +89,7 @@ def test_compliance_interface_non_compliant_config_successful(
 @patch("src.compliance.switching.interface.compliance.configure_interface")
 @patch("src.compliance.switching.interface.compliance.build_interface")
 @patch("src.compliance.switching.interface.compliance.check_interface")
+@patch("src.compliance.switching.interface.compliance.DRY_RUN", False)
 def test_compliance_interface_non_compliant_config_failed(
         mock_check_interface, mock_build_interface, mock_configure_interface,
         mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
@@ -97,9 +102,10 @@ def test_compliance_interface_non_compliant_config_failed(
         "summary": "Failed To Configure Interface"
     }
     
-    result = compliance_interface(
+    result, feature_status = compliance_interface(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     assert any("Mismatched Interface State" in r for r in result["initial_issues"])
@@ -119,9 +125,10 @@ def test_compliance_interface_dry_run(
     mock_build_interface.return_value = {}
     mock_check_interface.return_value = (False, ["Mismatched Interface State"])
     mock_configure_interface.return_value = {}
-    result = compliance_interface(
+    result, feature_status = compliance_interface(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_log.warning.assert_called_once()
     mock_configure_interface.assert_not_called()
@@ -132,6 +139,7 @@ def test_compliance_interface_dry_run(
 @patch("src.compliance.switching.interface.compliance.configure_interface")
 @patch("src.compliance.switching.interface.compliance.build_interface")
 @patch("src.compliance.switching.interface.compliance.check_interface")
+@patch("src.compliance.switching.interface.compliance.DRY_RUN", False)
 def test_compliance_interface_post_validation_successful(
         mock_check_interface, mock_build_interface, mock_configure_interface,
         mock_collect_device_state, mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
@@ -147,9 +155,10 @@ def test_compliance_interface_post_validation_successful(
     }
     mock_collect_device_state.return_value = {}
 
-    result = compliance_interface(
+    result, feature_status = compliance_interface(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     mock_collect_device_state.assert_called_once()
@@ -163,6 +172,7 @@ def test_compliance_interface_post_validation_successful(
 @patch("src.compliance.switching.interface.compliance.configure_interface")
 @patch("src.compliance.switching.interface.compliance.build_interface")
 @patch("src.compliance.switching.interface.compliance.check_interface")
+@patch("src.compliance.switching.interface.compliance.DRY_RUN", False)
 def test_compliance_interface_post_validation_failed(
         mock_check_interface, mock_build_interface, mock_configure_interface,
         mock_collect_device_state, mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
@@ -178,9 +188,10 @@ def test_compliance_interface_post_validation_failed(
     }
     mock_collect_device_state.return_value = {}
 
-    result = compliance_interface(
+    result, feature_status = compliance_interface(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.warning.assert_called_once()
     mock_log.info.assert_not_called()
@@ -191,13 +202,15 @@ def test_compliance_interface_post_validation_failed(
     assert any("Mismatched Interface State" in r for r in result["critical_issues"])
     assert result["status"] == OperationalStatus.FAILED_VALIDATION.value
 
+@patch("src.compliance.switching.interface.compliance.DRY_RUN", False)
 def test_compliance_interface_empty(
         mock_sesh, mock_device_result, mock_log, mock_transport
     ):
     
-    result = compliance_interface(
+    result, feature_status = compliance_interface(
             mock_sesh, mock_sesh.device_ip, {"interfaces": []}, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["initial_issues"] == []
     assert result["actions_taken"] == []

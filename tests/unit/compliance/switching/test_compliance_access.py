@@ -41,6 +41,7 @@ def mock_transport():
 
 @patch("src.compliance.switching.access.compliance.build_access")
 @patch("src.compliance.switching.access.compliance.check_access")
+@patch("src.compliance.switching.access.compliance.DRY_RUN", False)
 def test_compliance_access_already_compliant(
         mock_check_access, mock_build_access, mock_sesh, mock_context, mock_device_result, 
         mock_log, mock_transport
@@ -49,9 +50,10 @@ def test_compliance_access_already_compliant(
     mock_build_access.return_value = {}
     mock_check_access.return_value = (True, [])
 
-    result = compliance_access(
+    result, feature_status = compliance_access(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
     
     mock_log.warning.assert_not_called()
     mock_log.info.assert_called_once()
@@ -61,6 +63,7 @@ def test_compliance_access_already_compliant(
 @patch("src.compliance.switching.access.compliance.configure_access")
 @patch("src.compliance.switching.access.compliance.build_access")
 @patch("src.compliance.switching.access.compliance.check_access")
+@patch("src.compliance.switching.access.compliance.DRY_RUN", False)
 def test_compliance_access_non_compliant_config_successful(
         mock_check_access, mock_build_access, mock_configure_access, mock_sesh, mock_context, 
         mock_device_result, mock_log, mock_transport
@@ -73,9 +76,10 @@ def test_compliance_access_non_compliant_config_successful(
         "summary": "Access Port Successfully Configured"
     }
     
-    result = compliance_access(
+    result, feature_status = compliance_access(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     assert any("Mismatched Access Port VLAN" in r for r in result["initial_issues"])
@@ -85,6 +89,7 @@ def test_compliance_access_non_compliant_config_successful(
 @patch("src.compliance.switching.access.compliance.configure_access")
 @patch("src.compliance.switching.access.compliance.build_access")
 @patch("src.compliance.switching.access.compliance.check_access")
+@patch("src.compliance.switching.access.compliance.DRY_RUN", False)
 def test_compliance_access_non_compliant_config_failed(
         mock_check_access, mock_build_access, mock_configure_access, mock_sesh, mock_context, 
         mock_device_result, mock_log, mock_transport
@@ -97,9 +102,10 @@ def test_compliance_access_non_compliant_config_failed(
         "summary": "Failed To Configure Access Port"
     }
     
-    result = compliance_access(
+    result, feature_status = compliance_access(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     assert any("Mismatched Access Port VLAN" in r for r in result["initial_issues"])
@@ -120,9 +126,10 @@ def test_compliance_access_dry_run(
     mock_check_access.return_value = (False, ["Mismatched Access Port VLAN"])
     mock_configure_access.return_value = {}
     
-    result = compliance_access(
+    result, feature_status = compliance_access(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_log.warning.assert_called_once()
     mock_configure_access.assert_not_called()
@@ -133,6 +140,7 @@ def test_compliance_access_dry_run(
 @patch("src.compliance.switching.access.compliance.configure_access")
 @patch("src.compliance.switching.access.compliance.build_access")
 @patch("src.compliance.switching.access.compliance.check_access")
+@patch("src.compliance.switching.access.compliance.DRY_RUN", False)
 def test_compliance_access_post_validation_successful(
         mock_check_access, mock_build_access, mock_configure_access, mock_collect_device_state,
         mock_sesh, mock_context, mock_device_result, mock_transport, mock_log
@@ -148,9 +156,10 @@ def test_compliance_access_post_validation_successful(
     }
     mock_collect_device_state.return_value = {}    
     
-    result = compliance_access(
+    result, feature_status = compliance_access(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     mock_collect_device_state.assert_called_once()
@@ -163,6 +172,7 @@ def test_compliance_access_post_validation_successful(
 @patch("src.compliance.switching.access.compliance.configure_access")
 @patch("src.compliance.switching.access.compliance.build_access")
 @patch("src.compliance.switching.access.compliance.check_access")
+@patch("src.compliance.switching.access.compliance.DRY_RUN", False)
 def test_compliance_access_post_validation_failed(
         mock_check_access, mock_build_access, mock_configure_access, mock_collect_device_state,
         mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
@@ -178,9 +188,10 @@ def test_compliance_access_post_validation_failed(
     }
     mock_collect_device_state.return_value = {}    
     
-    result = compliance_access(
+    result, feature_status = compliance_access(
             mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.info.assert_not_called()
     mock_log.error.assert_called_once()
@@ -191,12 +202,14 @@ def test_compliance_access_post_validation_failed(
     assert any("Mismatched Access Port VLAN" in r for r in result["critical_issues"])
     assert result["status"] == OperationalStatus.FAILED_VALIDATION.value 
 
+@patch("src.compliance.switching.access.compliance.DRY_RUN", False)
 def test_compliance_access_empty(
         mock_sesh, mock_device_result, mock_log, mock_transport
     ):  
     
-    result = compliance_access(
+    result, feature_status = compliance_access(
             mock_sesh, mock_sesh.device_ip, {"access_ports": {}}, {}, mock_device_result, mock_log, mock_transport
         )
+    assert feature_status == OperationalStatus.SUCCESS.value
     assert result["initial_issues"] == []
     assert result["actions_taken"] == []

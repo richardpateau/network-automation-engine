@@ -51,6 +51,7 @@ def mock_transport():
 
 @patch("src.compliance.routing.static_routes.compliance.build_static")
 @patch("src.compliance.routing.static_routes.compliance.check_static")
+@patch("src.compliance.routing.static_routes.compliance.DRY_RUN", False)
 def test_compliance_static_already_compliant(
         mock_check_static, mock_build_static, mock_sesh, mock_context,
         mock_device_result, mock_log, mock_transport
@@ -58,10 +59,11 @@ def test_compliance_static_already_compliant(
     mock_build_static.return_value = []
     mock_check_static.return_value = (True, [])
 
-    result = compliance_static(
+    result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
         mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
 
     mock_log.info.assert_called_once()
@@ -75,6 +77,7 @@ def test_compliance_static_already_compliant(
 @patch("src.compliance.routing.static_routes.compliance.configure_static")
 @patch("src.compliance.routing.static_routes.compliance.build_static")
 @patch("src.compliance.routing.static_routes.compliance.check_static")
+@patch("src.compliance.routing.static_routes.compliance.DRY_RUN", False)
 def test_compliance_static_non_compliant_and_config_success(
         mock_check_static, mock_build_static, mock_configure_static, mock_sesh, mock_context,
         mock_device_result, mock_log, mock_transport
@@ -86,10 +89,11 @@ def test_compliance_static_non_compliant_and_config_success(
         "summary": "Static Route Successfully Configured"
     }
 
-    result = compliance_static(
+    result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
         mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_configure_static.assert_called_once()
     mock_log.warning.assert_called_once()
@@ -101,6 +105,7 @@ def test_compliance_static_non_compliant_and_config_success(
 @patch("src.compliance.routing.static_routes.compliance.configure_static")
 @patch("src.compliance.routing.static_routes.compliance.build_static")
 @patch("src.compliance.routing.static_routes.compliance.check_static")
+@patch("src.compliance.routing.static_routes.compliance.DRY_RUN", False)
 def test_compliance_static_config_failed(
         mock_check_static, mock_build_static, mock_configure_static, mock_sesh,
         mock_context, mock_device_result, mock_log, mock_transport
@@ -112,10 +117,11 @@ def test_compliance_static_config_failed(
         "summary": "Failed to Configure Static Route"
     }
 
-    result = compliance_static(
+    result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
         mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     assert result["status"] == OperationalStatus.FAILED_CONFIG.value
@@ -128,6 +134,7 @@ def test_compliance_static_config_failed(
 @patch("src.compliance.routing.static_routes.compliance.configure_static")
 @patch("src.compliance.routing.static_routes.compliance.build_static")
 @patch("src.compliance.routing.static_routes.compliance.check_static")
+@patch("src.compliance.routing.static_routes.compliance.DRY_RUN", False)
 def test_compliance_static_post_validation_successful(
         mock_check_static,mock_build_static, mock_configure_static, mock_collect_netconf_state,
         mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
@@ -143,10 +150,11 @@ def test_compliance_static_post_validation_successful(
         "summary": "Static Configuration Successful"
     }
     mock_collect_netconf_state.return_value = {}
-    result = compliance_static(
+    result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
         mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     mock_log.info.assert_called()
@@ -164,6 +172,7 @@ def test_compliance_static_post_validation_successful(
 @patch("src.compliance.routing.static_routes.compliance.configure_static")
 @patch("src.compliance.routing.static_routes.compliance.build_static")
 @patch("src.compliance.routing.static_routes.compliance.check_static")
+@patch("src.compliance.routing.static_routes.compliance.DRY_RUN", False)
 def test_compliance_static_post_validation_failed(
         mock_check_static, mock_build_static,mock_configure_static, mock_collect_netconf_state,
         mock_sesh, mock_context, mock_device_result, mock_log, mock_transport
@@ -180,10 +189,11 @@ def test_compliance_static_post_validation_failed(
     }
     mock_collect_netconf_state.return_value = {}
 
-    result = compliance_static(
+    result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
         mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.warning.assert_called_once()
     mock_log.error.assert_called_once()
@@ -195,13 +205,15 @@ def test_compliance_static_post_validation_failed(
     assert any("(Static Routing) AD Mismatch" in a for a in result["critical_issues"])
 
 
+@patch("src.compliance.routing.static_routes.compliance.DRY_RUN", False)
 def test_compliance_static_empty(
         mock_sesh, mock_device_result, mock_log, mock_transport
 ):
-    result = compliance_static(
+    result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", {"static": []}, {}, mock_device_result,
         mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["actions_taken"] == []
     assert result["initial_issues"] == []
@@ -218,10 +230,11 @@ def test_compliance_static_dry_run(
     mock_build_static.return_value = []
     mock_check_static.return_value = (False, ["(Static Routing) AD Mismatch"])
 
-    result = compliance_static(
+    result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
         mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_log.warning.assert_called_once()
     mock_configure_static.assert_not_called()

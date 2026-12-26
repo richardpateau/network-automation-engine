@@ -6,6 +6,7 @@ from src.compliance.routing.static_routes.check import check_static, check_extra
 from src.core.settings import DRY_RUN
 import json
 def compliance_static(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_static = context.get("static_routes", [])
     act_static = build_static(device_state)
     static_updated = False
@@ -26,8 +27,11 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
             },
         )
         device_result["critical_issues"].extend(extra_failures)
-        device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+        feature_status = OperationalStatus.FAILED_VALIDATION.value
+        device_result["status"] = feature_status
         if DRY_RUN:
+            if feature_status == OperationalStatus.SUCCESS.value:
+                feature_status = OperationalStatus.DRY_RUN.value
             device_result["actions_taken"].append(
                 f"[DRY_RUN] Would Delete {extra_failures}"
             )
@@ -86,6 +90,8 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
             device_result["initial_issues"].extend(failures)
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     f"[DRY_RUN] Would Configure Static Route | {static_str}"
                 )
@@ -99,7 +105,8 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
             if result.get("status") == OperationalStatus.SUCCESS.value:
                 static_updated = True
             else:
-                device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                feature_status = OperationalStatus.FAILED_CONFIG.value
+                device_result["status"] = feature_status
                 device_result["critical_issues"].append(
                     "Static Routing Remediation Failed | " f"{static_str}"
                 )
@@ -122,7 +129,8 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
                 },
             )
             device_result["critical_issues"].extend(extra_failures)
-            device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+            feature_status = OperationalStatus.FAILED_VALIDATION.value
+            device_result["status"] = feature_status
         for static_data in exp_static:
             ok, failures = check_static(static_data, new_static)
 
@@ -162,7 +170,8 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
                     },
                 )
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
             else:
                 log.info(
                     "static_routing_post_validation_success",
@@ -176,4 +185,4 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
                     "Static Routing Configuration Post Validation Successful | "
                     f"{static_str}"
                 )
-    return device_result
+    return device_result, feature_status

@@ -46,7 +46,7 @@ def patch_for_transport(transport):
 			"build_cdp": "src.compliance.services.cdp.compliance.build_cdp_netconf",
 			"check_cdp": "src.compliance.services.cdp.compliance.check_cdp",
 			"configure_cdp": "src.compliance.services.cdp.compliance.configure_cdp_netconf",
-			"collect_cdp_state": "src.compliance.service.cdp.compliance.collect_netconf_state"
+			"collect_cdp_state": "src.compliance.services.cdp.compliance.collect_netconf_state"
 		}
 
 	if transport == "NETMIKO": 
@@ -54,10 +54,11 @@ def patch_for_transport(transport):
 			"build_cdp": "src.compliance.services.cdp.compliance.build_cdp_netmiko",
 			"check_cdp": "src.compliance.services.cdp.compliance.check_cdp",
 			"configure_cdp": "src.compliance.services.cdp.compliance.configure_cdp_netmiko",
-			"collect_cdp_state": "src.compliance.service.cdp.compliance.collect_device_state"
+			"collect_cdp_state": "src.compliance.services.cdp.compliance.collect_device_state"
 		}
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.cdp.compliance.DRY_RUN", False)
 def test_compliance_cdp_already_compliant(
 		transport, mock_sesh, mock_context, mock_device_result, mock_log
 	): 
@@ -65,15 +66,16 @@ def test_compliance_cdp_already_compliant(
 	mock_sesh.transport = transport 
 	patch_transport = patch_for_transport(transport)
 
-	with patch(patch_transport["build_cdp"]) as mock_build_cdp, \ 
+	with patch(patch_transport["build_cdp"]) as mock_build_cdp, \
 		 patch(patch_transport["check_cdp"]) as mock_check_cdp: 
 
 		mock_build_cdp.return_value = {}
 		mock_check_cdp.return_value = (True, [])
 
-		result = compliance_cdp(
-				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+		result, feature_status = compliance_cdp(
+				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 			 )
+		assert feature_status == OperationalStatus.SUCCESS.value
 
 		mock_log.info.assert_called_once()
 		mock_log.error.assert_not_called()
@@ -82,6 +84,7 @@ def test_compliance_cdp_already_compliant(
 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.cdp.compliance.DRY_RUN", False)
 def test_compliance_cdp_non_compliant_config_successful(
 		transport, mock_sesh, mock_context, mock_device_result, mock_log
 	): 
@@ -90,19 +93,20 @@ def test_compliance_cdp_non_compliant_config_successful(
 	patch_transport = patch_for_transport(transport)
 
 	with patch(patch_transport["configure_cdp"]) as mock_configure_cdp, \
-		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \ 
+		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \
 		 patch(patch_transport["check_cdp"]) as mock_check_cdp: 
 
 		mock_build_cdp.return_value = {}
-		mock_check_cdp.return_value = (False, ["(CDP) Timer Mismatch"])
+		mock_check_cdp.side_effect = [(False, ['(CDP) Timer Mismatch']), (True, [])]
 		mock_configure_cdp.return_value = {
 			"status": OperationalStatus.SUCCESS.value,
 			"summary": "CDP Successfully Configured"
 		}
 
-		result = compliance_cdp(
-				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+		result, feature_status = compliance_cdp(
+				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 			 )
+		assert feature_status == OperationalStatus.SUCCESS.value
 
 		mock_log.warning.assert_called_once()
 		assert any("(CDP) Timer Mismatch" in r for r in result["initial_issues"])
@@ -110,6 +114,7 @@ def test_compliance_cdp_non_compliant_config_successful(
 		assert result["status"] == OperationalStatus.SUCCESS.value 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.cdp.compliance.DRY_RUN", False)
 def test_compliance_cdp_non_compliant_config_failed(
 		transport, mock_sesh, mock_context, mock_device_result, mock_log
 	): 
@@ -118,7 +123,7 @@ def test_compliance_cdp_non_compliant_config_failed(
 	patch_transport = patch_for_transport(transport)
 
 	with patch(patch_transport["configure_cdp"]) as mock_configure_cdp, \
-		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \ 
+		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \
 		 patch(patch_transport["check_cdp"]) as mock_check_cdp: 
 
 		mock_build_cdp.return_value = {}
@@ -128,9 +133,10 @@ def test_compliance_cdp_non_compliant_config_failed(
 			"summary": "Failed To Configure CDP"
 		}
 
-		result = compliance_cdp(
-				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+		result, feature_status = compliance_cdp(
+				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 			 )
+		assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
 		mock_log.warning.assert_called_once()
 		assert any("(CDP) Timer Mismatch" in r for r in result["initial_issues"])
@@ -139,6 +145,7 @@ def test_compliance_cdp_non_compliant_config_failed(
 		assert result["status"] == OperationalStatus.FAILED_CONFIG.value
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.cdp.compliance.DRY_RUN", True)
 def test_compliance_cdp_dry_run(
 		transport, mock_sesh, mock_context, mock_device_result, mock_log
 	): 
@@ -148,16 +155,17 @@ def test_compliance_cdp_dry_run(
 
 	with patch("src.compliance.services.cdp.compliance.DRY_RUN", True), \
 	     patch(patch_transport["configure_cdp"]) as mock_configure_cdp, \
-		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \ 
+		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \
 		 patch(patch_transport["check_cdp"]) as mock_check_cdp: 
 
 		mock_build_cdp.return_value = {}
 		mock_check_cdp.return_value = (False, ["(CDP) Timer Mismatch"])
 		mock_configure_cdp.return_value = {}
 
-		result = compliance_cdp(
-				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+		result, feature_status = compliance_cdp(
+				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 			 )
+		assert feature_status == OperationalStatus.DRY_RUN.value
 
 		mock_log.warning.assert_called_once()
 		mock_configure_cdp.assert_not_called()
@@ -167,6 +175,7 @@ def test_compliance_cdp_dry_run(
 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.cdp.compliance.DRY_RUN", False)
 def test_compliance_cdp_post_validation_successful(
 		transport, mock_sesh, mock_context, mock_device_result, mock_log
 	): 
@@ -176,7 +185,7 @@ def test_compliance_cdp_post_validation_successful(
 
 	with patch(patch_transport["collect_cdp_state"]) as mock_collect_cdp_state, \
 		 patch(patch_transport["configure_cdp"]) as mock_configure_cdp, \
-		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \ 
+		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \
 		 patch(patch_transport["check_cdp"]) as mock_check_cdp: 
 
 		mock_build_cdp.return_value = {}
@@ -189,9 +198,10 @@ def test_compliance_cdp_post_validation_successful(
 		}
 		mock_collect_cdp_state.return_value = {}
 
-		result = compliance_cdp(
-				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+		result, feature_status = compliance_cdp(
+				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 			 )
+		assert feature_status == OperationalStatus.SUCCESS.value
 
 		mock_log.warning.assert_called_once()
 		mock_collect_cdp_state.assert_called_once()
@@ -202,6 +212,7 @@ def test_compliance_cdp_post_validation_successful(
 		assert result["status"] == OperationalStatus.SUCCESS.value 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.cdp.compliance.DRY_RUN", False)
 def test_compliance_cdp_post_validation_failed(
 		transport, mock_sesh, mock_context, mock_device_result, mock_log
 	): 
@@ -211,7 +222,7 @@ def test_compliance_cdp_post_validation_failed(
 
 	with patch(patch_transport["collect_cdp_state"]) as mock_collect_cdp_state, \
 		 patch(patch_transport["configure_cdp"]) as mock_configure_cdp, \
-		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \ 
+		 patch(patch_transport["build_cdp"]) as mock_build_cdp, \
 		 patch(patch_transport["check_cdp"]) as mock_check_cdp: 
 
 		mock_build_cdp.return_value = {}
@@ -224,9 +235,10 @@ def test_compliance_cdp_post_validation_failed(
 		}
 		mock_collect_cdp_state.return_value = {}
 
-		result = compliance_cdp(
-				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log
+		result, feature_status = compliance_cdp(
+				mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
 			 )
+		assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
 		mock_log.warning.assert_called_once()
 		mock_collect_cdp_state.assert_called_once()
@@ -237,6 +249,7 @@ def test_compliance_cdp_post_validation_failed(
 		assert result["status"] == OperationalStatus.FAILED_VALIDATION.value 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.cdp.compliance.DRY_RUN", False)
 def test_compliance_cdp_empty(
 		transport, mock_sesh, mock_context, mock_device_result, mock_log
 	): 
@@ -244,9 +257,10 @@ def test_compliance_cdp_empty(
 	mock_sesh.transport = transport 
 	patch_transport = patch_for_transport(transport)
 
-	result = compliance_cdp(
-			mock_sesh, mock_sesh.device_ip, {"cdp": {}}, {}, mock_device_result, mock_log
+	result, feature_status = compliance_cdp(
+			mock_sesh, mock_sesh.device_ip, {"cdp": {}}, {}, mock_device_result, mock_log, mock_sesh.transport
 		)
+	assert feature_status == OperationalStatus.SUCCESS.value
 
 	assert result["initial_issues"] == []
 	assert result["actions_taken"] == []

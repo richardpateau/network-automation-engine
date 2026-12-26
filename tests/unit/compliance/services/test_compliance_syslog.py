@@ -62,6 +62,7 @@ def patch_for_transport(transport):
 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.syslog.compliance.DRY_RUN", False)
 def test_compliance_syslog_already_compliant(
     transport, mock_sesh, mock_context, mock_device_result, mock_log
 ):
@@ -74,7 +75,7 @@ def test_compliance_syslog_already_compliant(
         mock_build_syslog.return_value = {}
         mock_check_syslog.return_value = (True, [])
 
-        result = compliance_syslog(
+        result, feature_status = compliance_syslog(
             mock_sesh,
             mock_sesh.device_ip,
             mock_context,
@@ -83,6 +84,7 @@ def test_compliance_syslog_already_compliant(
             mock_log,
             transport
         )
+        assert feature_status == OperationalStatus.SUCCESS.value
 
         mock_log.info.assert_called_once()
         mock_log.warning.assert_not_called()
@@ -94,6 +96,7 @@ def test_compliance_syslog_already_compliant(
 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.syslog.compliance.DRY_RUN", False)
 def test_compliance_syslog_non_compliant_config_successful(
     transport, mock_sesh, mock_context, mock_device_result, mock_log
 ):
@@ -110,7 +113,7 @@ def test_compliance_syslog_non_compliant_config_successful(
             "summary": "Syslog Configuration Successfully Configured",
         }
 
-        result = compliance_syslog(
+        result, feature_status = compliance_syslog(
             mock_sesh,
             mock_sesh.device_ip,
             mock_context,
@@ -119,6 +122,7 @@ def test_compliance_syslog_non_compliant_config_successful(
             mock_log,
             transport
         )
+        assert feature_status == OperationalStatus.SUCCESS.value
 
         mock_log.warning.assert_called_once()
         assert any(
@@ -132,6 +136,7 @@ def test_compliance_syslog_non_compliant_config_successful(
 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.syslog.compliance.DRY_RUN", False)
 def test_compliance_syslog_non_compliant_config_failed(
     transport, mock_sesh, mock_context, mock_device_result, mock_log
 ):
@@ -148,7 +153,7 @@ def test_compliance_syslog_non_compliant_config_failed(
             "summary": "Failed To Configure Syslog",
         }
 
-        result = compliance_syslog(
+        result, feature_status = compliance_syslog(
             mock_sesh,
             mock_sesh.device_ip,
             mock_context,
@@ -157,6 +162,7 @@ def test_compliance_syslog_non_compliant_config_failed(
             mock_log,
             transport
         )
+        assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
         mock_log.warning.assert_called_once()
         assert any(
@@ -168,6 +174,7 @@ def test_compliance_syslog_non_compliant_config_failed(
 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.syslog.compliance.DRY_RUN", True)
 def test_compliance_syslog_dry_run(
     transport, mock_sesh, mock_context, mock_device_result, mock_log
 ):
@@ -185,7 +192,7 @@ def test_compliance_syslog_dry_run(
         mock_check_syslog.return_value = (False, ["(SYSLOG) Mismatched Trap Level"])
         mock_configure_syslog.return_value = {}
 
-        result = compliance_syslog(
+        result, feature_status = compliance_syslog(
             mock_sesh,
             mock_sesh.device_ip,
             mock_context,
@@ -194,6 +201,7 @@ def test_compliance_syslog_dry_run(
             mock_log,
             transport
         )
+        assert feature_status == OperationalStatus.DRY_RUN.value
 
         mock_log.warning.assert_called_once()
         mock_configure_syslog.assert_not_called()
@@ -206,6 +214,7 @@ def test_compliance_syslog_dry_run(
 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.syslog.compliance.DRY_RUN", False)
 def test_compliance_syslog_post_validation_successful(
     transport, mock_sesh, mock_context, mock_device_result, mock_log
 ):
@@ -232,7 +241,7 @@ def test_compliance_syslog_post_validation_successful(
         }
         mock_collect_syslog_state.return_value = {}
 
-        result = compliance_syslog(
+        result, feature_status = compliance_syslog(
             mock_sesh,
             mock_sesh.device_ip,
             mock_context,
@@ -241,6 +250,7 @@ def test_compliance_syslog_post_validation_successful(
             mock_log,
             transport
         )
+        assert feature_status == OperationalStatus.SUCCESS.value
 
         mock_log.warning.assert_called_once()
         mock_log.error.assert_not_called()
@@ -261,6 +271,7 @@ def test_compliance_syslog_post_validation_successful(
 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.syslog.compliance.DRY_RUN", False)
 def test_compliance_syslog_post_validation_failed(
     transport, mock_sesh, mock_context, mock_device_result, mock_log
 ):
@@ -287,7 +298,7 @@ def test_compliance_syslog_post_validation_failed(
         }
         mock_collect_syslog_state.return_value = {}
 
-        result = compliance_syslog(
+        result, feature_status = compliance_syslog(
             mock_sesh,
             mock_sesh.device_ip,
             mock_context,
@@ -296,6 +307,7 @@ def test_compliance_syslog_post_validation_failed(
             mock_log,
             transport
         )
+        assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
         mock_log.warning.assert_called_once()
         mock_log.error.assert_called_once()
@@ -314,12 +326,14 @@ def test_compliance_syslog_post_validation_failed(
 
 
 @pytest.mark.parametrize("transport", TRANSPORTS)
+@patch("src.compliance.services.syslog.compliance.DRY_RUN", False)
 def test_compliance_syslog_empty(transport, mock_sesh, mock_device_result, mock_log):
     mock_sesh.transport = transport
 
-    result = compliance_syslog(
+    result, feature_status = compliance_syslog(
         mock_sesh, mock_sesh.device_ip, {"syslog": {}}, {}, mock_device_result, mock_log, transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["initial_issues"] == []
     assert result["actions_taken"] == []

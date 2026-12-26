@@ -7,6 +7,7 @@ from src.remediation.switching.stp import configure_stp_interfaces
 from src.core.settings import DRY_RUN
 
 def compliance_stp_global(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_stp = context.get("stp", {})
     act_stp = build_stp_global(device_state)
     stp_updated = False
@@ -59,6 +60,8 @@ def compliance_stp_global(sesh, device_ip, context, device_state, device_result,
             device_result["initial_issues"].extend(failures)
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     "[DRY_RUN] Would Configure Global STP | "
                     f"Mode: {mode} | VLAN Priorities: {priorities_log}"
@@ -72,7 +75,8 @@ def compliance_stp_global(sesh, device_ip, context, device_state, device_result,
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     stp_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         "STP Global Remediation Failed | "
                         f"Mode: {mode} | VLAN Priorities: {priorities_log}"
@@ -108,7 +112,8 @@ def compliance_stp_global(sesh, device_ip, context, device_state, device_result,
                 },
             )
             device_result["critical_issues"].extend(failures)
-            device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+            feature_status = OperationalStatus.FAILED_VALIDATION.value
+            device_result["status"] = feature_status
         else:
             device_result["actions_taken"].append(
                 f"STP Global Configuration Post Validation Successful | "
@@ -122,12 +127,13 @@ def compliance_stp_global(sesh, device_ip, context, device_state, device_result,
                     "detail": "STP Global Configuration Post Validation Successful",
                 },
             )
-    return device_result
+    return device_result, feature_status
 
 
 def compliance_stp_interfaces(
     sesh, device_ip, context, device_state, device_result, log, transport
 ):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_stp_int = [
         {
             "interface": interface["interface"],
@@ -186,9 +192,11 @@ def compliance_stp_interfaces(
                     "detail": "STP Interface Configuration Non-Compliant",
                 },
             )
-            if DRY_RUN: 
+            if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
-                        f"[DRY_RUN] Would Configure STP Features Interfaces | "
+                        f"[DRY_RUN] Would Configure STP Interfaces | "
                         f"Expected Configuration: {stp_expected}"
                     )
             else: 
@@ -200,7 +208,8 @@ def compliance_stp_interfaces(
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     stp_int_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         f"STP Interface Remediation Failed | Expected Configuration: {stp_expected}"
                     )
@@ -233,7 +242,8 @@ def compliance_stp_interfaces(
                 },
             )
             device_result["critical_issues"].extend(failures)
-            device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+            feature_status = OperationalStatus.FAILED_VALIDATION.value
+            device_result["status"] = feature_status
         else:
             device_result["actions_taken"].append(
                 "STP Interface Configuration Post Validation Successful | "
@@ -247,4 +257,4 @@ def compliance_stp_interfaces(
                     "detail": "STP Interface Configuration Post Validation Successful",
                 },
             )
-    return device_result
+    return device_result, feature_status

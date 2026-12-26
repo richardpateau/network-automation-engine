@@ -6,6 +6,7 @@ from src.compliance.switching.access.check import check_access
 from src.core.settings import DRY_RUN
 
 def compliance_access(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_access = context.get("access_ports", [])
     act_access = build_access(device_state)
     access_updated = False
@@ -53,7 +54,9 @@ def compliance_access(sesh, device_ip, context, device_state, device_result, log
 
             }
         )
-        if DRY_RUN: 
+        if DRY_RUN:
+            if feature_status == OperationalStatus.SUCCESS.value:
+                feature_status = OperationalStatus.DRY_RUN.value
             device_result["actions_taken"].append(
                     "[DRY_RUN] Would Configure Access Port | "
                     f"Interface: {access_interface} | "
@@ -67,7 +70,8 @@ def compliance_access(sesh, device_ip, context, device_state, device_result, log
             if result.get("status") == OperationalStatus.SUCCESS.value:
                 access_updated = True
             else:
-                device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                feature_status = OperationalStatus.FAILED_CONFIG.value
+                device_result["status"] = feature_status
                 device_result["critical_issues"].append(
                         "Failed To Remediate Access Port | "
                         f"Interface: {access_interface} | "
@@ -98,7 +102,8 @@ def compliance_access(sesh, device_ip, context, device_state, device_result, log
             }
             if not ok:
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
                 log.error(
                     "access_interface_post_validation_failed",
                     extra={
@@ -121,4 +126,4 @@ def compliance_access(sesh, device_ip, context, device_state, device_result, log
                         "detail": "Access Interface Post Validation Successful"
                     }
                 )
-    return device_result
+    return device_result, feature_status

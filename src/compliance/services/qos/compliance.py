@@ -7,6 +7,7 @@ from src.core.settings import DRY_RUN
 
 
 def compliance_qos(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_qos = context.get("qos", {})
     act_qos = build_qos(device_state)
     qos_updated = False
@@ -57,6 +58,8 @@ def compliance_qos(sesh, device_ip, context, device_state, device_result, log, t
             )
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     "[DRY_RUN] Would Configure QOS | "
                     f"Policy Name: {policy_names} | "
@@ -70,7 +73,8 @@ def compliance_qos(sesh, device_ip, context, device_state, device_result, log, t
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     qos_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         "Failed To Remediate QOS | "
                         f"Policy Name: {policy_names} | "
@@ -106,7 +110,8 @@ def compliance_qos(sesh, device_ip, context, device_state, device_result, log, t
                     },
                 )
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
             else:
                 device_result["actions_taken"].append(
                     f"QOS Post Validation Successful | "
@@ -121,4 +126,4 @@ def compliance_qos(sesh, device_ip, context, device_state, device_result, log, t
                         "detail": "QOS Post Validation Successful",
                     },
                 )
-    return device_result
+    return device_result, feature_status

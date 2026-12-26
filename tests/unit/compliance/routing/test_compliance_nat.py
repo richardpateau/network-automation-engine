@@ -65,6 +65,7 @@ def mock_context(exp_nat):
 
 @patch("src.compliance.routing.nat.compliance.build_nat")
 @patch("src.compliance.routing.nat.compliance.check_nat")
+@patch("src.compliance.routing.nat.compliance.DRY_RUN", False)
 def test_compliance_nat_already_compliant(
     mock_check_nat,
     mock_build_nat,
@@ -77,9 +78,10 @@ def test_compliance_nat_already_compliant(
     mock_build_nat.return_value = {}
     mock_check_nat.return_value = (True, [])
 
-    result = compliance_nat(
+    result, feature_status = compliance_nat(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.info.assert_called_once()
     mock_log.warning.assert_not_called()
@@ -92,6 +94,7 @@ def test_compliance_nat_already_compliant(
 @patch("src.compliance.routing.nat.compliance.configure_nat")
 @patch("src.compliance.routing.nat.compliance.build_nat")
 @patch("src.compliance.routing.nat.compliance.check_nat")
+@patch("src.compliance.routing.nat.compliance.DRY_RUN", False)
 def test_compliance_nat_non_compliant_config_successful(
     mock_check_nat,
     mock_build_nat,
@@ -109,9 +112,10 @@ def test_compliance_nat_non_compliant_config_successful(
         "summary": "(NAT) Static Mapping Configuration Successful",
     }
 
-    result = compliance_nat(
+    result, feature_status = compliance_nat(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_configure_nat.assert_called_once()
     mock_log.warning.assert_called_once()
@@ -129,6 +133,7 @@ def test_compliance_nat_non_compliant_config_successful(
 @patch("src.compliance.routing.nat.compliance.configure_nat")
 @patch("src.compliance.routing.nat.compliance.build_nat")
 @patch("src.compliance.routing.nat.compliance.check_nat")
+@patch("src.compliance.routing.nat.compliance.DRY_RUN", False)
 def test_compliance_nat_config_failed(
     mock_check_nat,
     mock_build_nat,
@@ -146,9 +151,10 @@ def test_compliance_nat_config_failed(
         "summary": "(NAT STATIC) Failed To Configure Static NAT",
     }
 
-    result = compliance_nat(
+    result, feature_status = compliance_nat(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     assert any(
@@ -181,9 +187,10 @@ def test_compliance_nat_dry_run(
     mock_check_nat.return_value = (False, ["(NAT STATIC) Missing Static Configuration"])
     mock_configure_nat.return_value = {}
 
-    result = compliance_nat(
+    result, feature_status = compliance_nat(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_configure_nat.assert_not_called()
     mock_log.warning.assert_called_once()
@@ -198,6 +205,7 @@ def test_compliance_nat_dry_run(
 @patch("src.compliance.routing.nat.compliance.configure_nat")
 @patch("src.compliance.routing.nat.compliance.build_nat")
 @patch("src.compliance.routing.nat.compliance.check_nat")
+@patch("src.compliance.routing.nat.compliance.DRY_RUN", False)
 def test_compliance_nat_post_validation_successful(
     mock_check_nat,
     mock_build_nat,
@@ -220,9 +228,10 @@ def test_compliance_nat_post_validation_successful(
     }
     mock_collect_netconf_state.return_value = {}
 
-    result = compliance_nat(
+    result, feature_status = compliance_nat(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     mock_log.error.assert_not_called()
@@ -243,6 +252,7 @@ def test_compliance_nat_post_validation_successful(
 @patch("src.compliance.routing.nat.compliance.configure_nat")
 @patch("src.compliance.routing.nat.compliance.build_nat")
 @patch("src.compliance.routing.nat.compliance.check_nat")
+@patch("src.compliance.routing.nat.compliance.DRY_RUN", False)
 def test_compliance_nat_post_validation_failed(
     mock_check_nat,
     mock_build_nat,
@@ -265,9 +275,10 @@ def test_compliance_nat_post_validation_failed(
     }
     mock_collect_netconf_state.return_value = {}
 
-    result = compliance_nat(
+    result, feature_status = compliance_nat(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.error.assert_called_once()
     mock_log.warning.assert_called_once()
@@ -288,10 +299,12 @@ def test_compliance_nat_post_validation_failed(
     assert result["status"] == OperationalStatus.FAILED_VALIDATION.value
 
 
+@patch("src.compliance.routing.nat.compliance.DRY_RUN", False)
 def test_compliance_nat_empty(mock_sesh, mock_device_result, mock_log, mock_transport):
-    result = compliance_nat(
+    result, feature_status = compliance_nat(
         mock_sesh, "192.168.1.1", {"nat": {}}, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["actions_taken"] == []
     assert result["initial_issues"] == []

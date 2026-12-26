@@ -6,6 +6,7 @@ from src.compliance.routing.hsrp.check import check_hsrp, check_extra_hsrp
 from src.core.settings import DRY_RUN
 
 def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_hsrp = context.get("hsrp", [])
     act_hsrp = build_hsrp(device_state)
     hsrp_updated = False
@@ -26,7 +27,8 @@ def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, 
             },
         )
         device_result["critical_issues"].extend(extra_failures)
-        device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+        feature_status = OperationalStatus.FAILED_VALIDATION.value
+        device_result["status"] = feature_status
     for hsrp_data in exp_hsrp:
         group_num = hsrp_data.get("group", None)
         interface = hsrp_data.get("interface", "")
@@ -84,6 +86,8 @@ def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, 
         )
 
         if DRY_RUN:
+            if feature_status == OperationalStatus.SUCCESS.value:
+                feature_status = OperationalStatus.DRY_RUN.value
             device_result["actions_taken"].append(
                 f"[DRY_RUN] Would configure HSRP: | "
                 f"Group: {group_num} | Interface: {interface} | "
@@ -100,7 +104,8 @@ def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, 
         if result.get("status") == OperationalStatus.SUCCESS.value:
             hsrp_updated = True
         else:
-            device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+            feature_status = OperationalStatus.FAILED_CONFIG.value
+            device_result["status"] = feature_status
             device_result["critical_issues"].append(
                 f"Failed to Remediate HSRP | "
                 f"Group: {group_num} | Interface: {interface} | "
@@ -128,7 +133,8 @@ def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, 
                 },
             )
             device_result["critical_issues"].extend(extra_failures)
-            device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+            feature_status = OperationalStatus.FAILED_VALIDATION.value
+            device_result["status"] = feature_status
         for hsrp_data in exp_hsrp:
             group_num = hsrp_data.get("group", None)
             interface = hsrp_data.get("interface", "")
@@ -166,7 +172,8 @@ def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, 
                     },
                 )
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
 
             else:
                 device_result["actions_taken"].append(
@@ -183,4 +190,4 @@ def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, 
                         "detail": "HSRP Configuration Post Validation Successful",
                     },
                 )
-    return device_result
+    return device_result, feature_status

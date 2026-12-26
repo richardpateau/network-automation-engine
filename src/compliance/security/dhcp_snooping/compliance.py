@@ -7,6 +7,7 @@ from src.core.settings import DRY_RUN
 
 
 def compliance_snooping(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_snooping = context.get("dhcp_snooping", {})
     act_snooping = build_snooping(device_state)
     snooping_updated = False
@@ -67,6 +68,8 @@ def compliance_snooping(sesh, device_ip, context, device_state, device_result, l
             device_result["initial_issues"].extend(failures)
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     f"[DRY_RUN] Would Configure DHCP Snooping | {snooping_str}"
                 )
@@ -79,14 +82,15 @@ def compliance_snooping(sesh, device_ip, context, device_state, device_result, l
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     snooping_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         "DHCP Snooping Configuration Remediation Failed | "
                         f"{snooping_str}"
                     )
 
     if snooping_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh, log)
+        new_state = collect_device_state(sesh)
         new_snooping = build_snooping(new_state)
 
         if exp_snooping:
@@ -115,7 +119,8 @@ def compliance_snooping(sesh, device_ip, context, device_state, device_result, l
                     },
                 )
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
 
             else:
                 log.info(
@@ -130,4 +135,4 @@ def compliance_snooping(sesh, device_ip, context, device_state, device_result, l
                     "DHCP Snooping Configuration Post Validation Successful"
                     f" | {snooping_str}"
                 )
-    return device_result
+    return device_result, feature_status

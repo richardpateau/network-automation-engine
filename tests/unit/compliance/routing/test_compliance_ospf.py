@@ -50,6 +50,7 @@ def mock_transport():
 
 @patch("src.compliance.routing.ospf.compliance.check_ospf")
 @patch("src.compliance.routing.ospf.compliance.build_ospf")
+@patch("src.compliance.routing.ospf.compliance.DRY_RUN", False)
 def test_compliance_ospf_already_compliant(
         mock_build_ospf,
         mock_check_ospf,
@@ -62,9 +63,10 @@ def test_compliance_ospf_already_compliant(
     mock_build_ospf.return_value = {}
     mock_check_ospf.return_value = (True, [])
 
-    result = compliance_ospf(
+    result, feature_status = compliance_ospf(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.info.assert_called_once()
     mock_log.warning.assert_not_called()
@@ -75,6 +77,7 @@ def test_compliance_ospf_already_compliant(
 @patch("src.compliance.routing.ospf.compliance.configure_ospf")
 @patch("src.compliance.routing.ospf.compliance.check_ospf")
 @patch("src.compliance.routing.ospf.compliance.build_ospf")
+@patch("src.compliance.routing.ospf.compliance.DRY_RUN", False)
 def test_compliance_ospf_non_compliant_and_config_successful(
         mock_build_ospf,
         mock_check_ospf,
@@ -92,9 +95,10 @@ def test_compliance_ospf_non_compliant_and_config_successful(
         "summary": "OSPF Configuration Successful",
     }
 
-    result = compliance_ospf(
+    result, feature_status = compliance_ospf(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_log.warning.assert_called_once()
     mock_configure_ospf.assert_called_once()
@@ -106,6 +110,7 @@ def test_compliance_ospf_non_compliant_and_config_successful(
 @patch("src.compliance.routing.ospf.compliance.configure_ospf")
 @patch("src.compliance.routing.ospf.compliance.check_ospf")
 @patch("src.compliance.routing.ospf.compliance.build_ospf")
+@patch("src.compliance.routing.ospf.compliance.DRY_RUN", False)
 def test_compliance_ospf_config_failed(
         mock_build_ospf,
         mock_check_ospf,
@@ -123,9 +128,10 @@ def test_compliance_ospf_config_failed(
         "summary": "Failed to Configure OSPF",
     }
 
-    result = compliance_ospf(
+    result, feature_status = compliance_ospf(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
     mock_log.warning.assert_called_once()
     assert any("(OSPF) Mismatched Router ID" in r for r in result["initial_issues"])
@@ -152,9 +158,10 @@ def test_compliance_ospf_dry_run(
     mock_check_ospf.return_value = (False, ["(OSPF) Mismatched Router ID"])
     mock_configure_ospf.return_value = {}
 
-    result = compliance_ospf(
+    result, feature_status = compliance_ospf(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.DRY_RUN.value
 
     mock_log.warning.assert_called_once()
     mock_configure_ospf.assert_not_called()
@@ -166,6 +173,7 @@ def test_compliance_ospf_dry_run(
 @patch("src.compliance.routing.ospf.compliance.configure_ospf")
 @patch("src.compliance.routing.ospf.compliance.check_ospf")
 @patch("src.compliance.routing.ospf.compliance.build_ospf")
+@patch("src.compliance.routing.ospf.compliance.DRY_RUN", False)
 def test_compliance_ospf_post_validation_successful(
         mock_build_ospf,
         mock_check_ospf,
@@ -185,9 +193,10 @@ def test_compliance_ospf_post_validation_successful(
     }
     mock_collect_restconf_state.return_value = {}
 
-    result = compliance_ospf(
+    result, feature_status = compliance_ospf(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     mock_collect_restconf_state.assert_called_once()
 
@@ -208,6 +217,7 @@ def test_compliance_ospf_post_validation_successful(
 @patch("src.compliance.routing.ospf.compliance.configure_ospf")
 @patch("src.compliance.routing.ospf.compliance.check_ospf")
 @patch("src.compliance.routing.ospf.compliance.build_ospf")
+@patch("src.compliance.routing.ospf.compliance.DRY_RUN", False)
 def test_compliance_ospf_post_validation_failed(
         mock_build_ospf,
         mock_check_ospf,
@@ -230,9 +240,10 @@ def test_compliance_ospf_post_validation_failed(
     }
     mock_collect_restconf_state.return_value = {}
 
-    result = compliance_ospf(
+    result, feature_status = compliance_ospf(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
     mock_log.info.assert_not_called()
     mock_collect_restconf_state.assert_called_once()
@@ -244,10 +255,12 @@ def test_compliance_ospf_post_validation_failed(
     assert any("(OSPF) Mismatched Router ID" in r for r in result["critical_issues"])
 
 
+@patch("src.compliance.routing.ospf.compliance.DRY_RUN", False)
 def test_compliance_ospf_empty(mock_sesh, mock_device_result, mock_log, mock_transport):
-    result = compliance_ospf(
+    result, feature_status = compliance_ospf(
         mock_sesh, "192.168.1.1", {"ospf": []}, {}, mock_device_result, mock_log, mock_transport
     )
+    assert feature_status == OperationalStatus.SUCCESS.value
 
     assert result["actions_taken"] == []
     assert result["initial_issues"] == []

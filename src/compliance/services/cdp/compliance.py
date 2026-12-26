@@ -9,6 +9,7 @@ from src.core.settings import DRY_RUN
 
 
 def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_cdp = context.get("cdp", {})
 
     if transport == "NETCONF":
@@ -88,6 +89,8 @@ def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, t
             device_result["initial_issues"].extend(failures)
 
             if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                     f"[DRY_RUN] Would Configure CDP | {cdp_str}"
                 )
@@ -104,7 +107,8 @@ def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, t
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     cdp_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                         "CDP Configuration Remediation Failed | " f"{cdp_str}"
                     )
@@ -149,7 +153,8 @@ def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, t
                     },
                 )
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
             else:
                 log.info(
                     "cdp_netconf_post_validation_success",
@@ -162,4 +167,4 @@ def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, t
                 device_result["actions_taken"].append(
                     "CDP Configuration Post Validation Successful" f" | {cdp_str}"
                 )
-    return device_result
+    return device_result, feature_status

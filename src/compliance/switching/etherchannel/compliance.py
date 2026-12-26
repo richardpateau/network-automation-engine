@@ -6,6 +6,7 @@ from src.compliance.switching.etherchannel.check import check_etherchannel
 from src.core.settings import DRY_RUN
 
 def compliance_etherchannel(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_ether = context.get("etherchannel", {})
     act_ether = build_etherchannel(device_state)
     ether_updated = False
@@ -66,7 +67,9 @@ def compliance_etherchannel(sesh, device_ip, context, device_state, device_resul
             )
             device_result["initial_issues"].extend(failures)
 
-            if DRY_RUN: 
+            if DRY_RUN:
+                if feature_status == OperationalStatus.SUCCESS.value:
+                    feature_status = OperationalStatus.DRY_RUN.value
                 device_result["actions_taken"].append(
                         f"[DRY_RUN] Would Configure Etherchannel | {ether_str}"
                     )
@@ -78,14 +81,15 @@ def compliance_etherchannel(sesh, device_ip, context, device_state, device_resul
                 if result.get("status") == OperationalStatus.SUCCESS.value:
                     ether_updated = True
                 else:
-                    device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+                    feature_status = OperationalStatus.FAILED_CONFIG.value
+                    device_result["status"] = feature_status
                     device_result["critical_issues"].append(
                            "Etherchannel Configuration Remediation Failed | "
                            f"{ether_str}"
                         )
 
     if ether_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh, log)
+        new_state = collect_device_state(sesh)
         new_ether = build_etherchannel(new_state)
 
         if exp_ether:
@@ -116,7 +120,8 @@ def compliance_etherchannel(sesh, device_ip, context, device_state, device_resul
                     }
                 )
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
             else:
                 log.info(
                     "etherchannel_post_validation_success",
@@ -130,4 +135,4 @@ def compliance_etherchannel(sesh, device_ip, context, device_state, device_resul
                     "Etherchannel Configuration Post Validation Successful | "
                     f"{ether_str}"
                 )
-    return device_result
+    return device_result, feature_status

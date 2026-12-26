@@ -7,6 +7,7 @@ from src.core.settings import DRY_RUN
 import json
 
 def compliance_ospf(sesh, device_ip, context, device_state, device_result, log, transport):
+    feature_status = OperationalStatus.SUCCESS.value
     exp_ospf = context.get("ospf", [])
     act_ospf = build_ospf(device_state)
     ospf_updated = False
@@ -58,6 +59,8 @@ def compliance_ospf(sesh, device_ip, context, device_state, device_result, log, 
         )
 
         if DRY_RUN:
+            if feature_status == OperationalStatus.SUCCESS.value:
+                feature_status = OperationalStatus.DRY_RUN.value
             device_result["actions_taken"].append(
                 f"[DRY_RUN] Would Configure OSPF | Process ID: {process_id} | "
                 f"RID: {router_id} | Interfaces: {interface}"
@@ -70,7 +73,8 @@ def compliance_ospf(sesh, device_ip, context, device_state, device_result, log, 
         if result.get("status") == OperationalStatus.SUCCESS.value:
             ospf_updated = True
         else:
-            device_result["status"] = OperationalStatus.FAILED_CONFIG.value
+            feature_status = OperationalStatus.FAILED_CONFIG.value
+            device_result["status"] = feature_status
             device_result["critical_issues"].append(
                 f"Failed to Remediate OSPF | Process ID: {process_id} | "
                 f"RID: {router_id} | Interfaces: {interface}"
@@ -103,7 +107,8 @@ def compliance_ospf(sesh, device_ip, context, device_state, device_result, log, 
 
             if not ok:
                 device_result["critical_issues"].extend(failures)
-                device_result["status"] = OperationalStatus.FAILED_VALIDATION.value
+                feature_status = OperationalStatus.FAILED_VALIDATION.value
+                device_result["status"] = feature_status
 
                 log.error(
                     "ospf_post_validation_failed",
@@ -130,4 +135,4 @@ def compliance_ospf(sesh, device_ip, context, device_state, device_result, log, 
                         "detail": "OSPF Configuration Post Validation Successful",
                     },
                 )
-    return device_result
+    return device_result, feature_status
