@@ -4,6 +4,8 @@ def has_expected_config(feature, context):
 
 
     value = context.get(feature)
+    if value is None:
+        return False
 
     if feature in {
         "vlans",
@@ -114,11 +116,15 @@ def run_pipeline(
 
     device_role = str(device_role).lower().strip()
 
+    outcomes = {}
+    device_result["feature_outcomes"] = outcomes
+
     for feature in order:
 
         feature_config = pipeline[feature]
         context_key = feature_config.get("context_key", feature)
 
+        outcomes[feature] = "SKIPPED"
         allowed_roles = feature_config.get("device_roles")
 
         if allowed_roles and device_role not in allowed_roles:
@@ -130,16 +136,29 @@ def run_pipeline(
             )
             continue
 
-        if not has_expected_config(context_key, context):
-            log.debug(
-                "Skipping feature | %s | No expected configuration",
-                feature
-            )
+        # A role or intent skip is normal. A failed ancestor blocks the
+        # whole dependent path, even across an unconfigured intermediate.
+        blockers = [
+            dep for dep in feature_config["depends_on"]
+            if outcomes[dep] in {"FAILED", "BLOCKED"}
+        ]
+        if blockers:
+            outcomes[feature] = "BLOCKED"
+            reason = f"{feature} blocked by {', '.join(blockers)}"
+            log.warning("%s", reason)
+            device_result["critical_issues"].append(reason)
             continue
 
-        compliance_function = feature_config["function"]
-
         try:
+            if not has_expected_config(context_key, context):
+                log.debug("Skipping feature | %s | No expected configuration", feature)
+                continue
+
+            # Handlers mutate the shared device report, including on failure.
+            previous_status = device_result.get("status")
+            critical_count = len(device_result["critical_issues"])
+            error_count = len(device_result.get("errors", []))
+            compliance_function = feature_config["function"]
             compliance_function(
                 session,
                 device_ip,
@@ -148,10 +167,19 @@ def run_pipeline(
                 device_result,
                 log,
                 transport,
-
             )
+            status = device_result.get("status")
+            failed = (
+                len(device_result["critical_issues"]) > critical_count
+                or len(device_result.get("errors", [])) > error_count
+                or (status != previous_status and status in {
+                    "FAILED_CONFIG", "FAILED_VALIDATION", "FAILED", "ERROR"
+                })
+            )
+            outcomes[feature] = "FAILED" if failed else "COMPLETED"
 
         except Exception as e:
+            outcomes[feature] = "FAILED"
             log.exception(
                 "Pipeline failed | %s | %s",
                 feature,
