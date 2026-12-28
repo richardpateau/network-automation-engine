@@ -423,7 +423,7 @@ def validate_collection(device_state, feature_config, transport):
 
 Consider a Cisco Catalyst switch where `show interfaces switchport` times out during Netmiko collection, but `show vlan`, `show ip int brief`, `show run`, and `show logging` succeed:
 
-![NAT Compliance Unit Tests Terminal](sreenshots/collector-diagram.png)
+![NAT Compliance Unit Tests Terminal](screenshots/collector-diagram.png)
 
 **Outcome Matrix:**
 
