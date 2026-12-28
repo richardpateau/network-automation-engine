@@ -331,28 +331,7 @@ Rather than assuming all operational show commands or YANG RPCs succeed, the eng
 
 Each protocol in the pipeline registry explicitly defines its prerequisite data contracts per transport via `requires_data`.
 
-```mermaid
-flowchart TD
-    A[Device State Collection] --> B{Collection Status}
-    B -->|FAILED / EMPTY / STALE| C[Block All Features]
-    B -->|SUCCESS| D[Validate Feature Datasets]
-    B -->|PARTIAL| E[Evaluate Feature Data Contracts]
-
-    E --> F[Feature Has Required Data?]
-    F -->|Yes| G[Check Upstream Dependencies]
-    F -->|No| H[Mark BLOCKED]
-
-    G -->|All Upstream SUCCESS| I[Execute Compliance & Remediation]
-    G -->|Upstream FAILED / BLOCKED| H
-
-    classDef success fill:#238636,stroke:#196c2e,color:#fff
-    classDef blocked fill:#da3633,stroke:#a40e26,color:#fff
-    classDef partial fill:#d29922,stroke:#9e6a03,color:#fff
-
-    class I success
-    class C,H blocked
-    class A,B,E,F,G partial
-```
+![NAT Compliance Unit Tests Terminal](screenshots/collection-status.png)
 
 #### Collection Status Evaluation (`src/collectors/validation.py`)
 
