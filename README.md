@@ -321,7 +321,7 @@ def resolve_pipeline(pipeline):
 
 The topological sort compiles the `depends_on` definitions from the `PIPELINE` registry into a deterministic sequence across switching, routing, security, and services:
 
-![NAT Compliance Unit Tests Terminal](sreenshots/dag.png)
+![NAT Compliance Unit Tests Terminal](screenshots/dag.png)
 
 ---
 
