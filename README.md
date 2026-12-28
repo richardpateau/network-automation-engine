@@ -14,7 +14,7 @@ An enterprise-grade, closed-loop network compliance and automated remediation fr
 
 The engine operates on a deterministic, closed-loop reconciliation cycle:
 
-![NAT Compliance Unit Tests Terminal](read-me-draw-io.png)
+![NAT Compliance Unit Tests Terminal](screenshots/read-me-draw-io.png)
 
 ---
 
@@ -66,7 +66,7 @@ A successful command push does not guarantee compliance. The engine re-queries t
 Built-in `DRY_RUN` execution intercepts the pipeline before any network sockets are touched. It evaluates drift, renders templates in memory, and writes planned changes to `final_compliance_report.json` for Change Advisory Board (CAB) review.
 
 ### 6. Fail-Closed Collection Validation & Fault Isolation
-Automating changes against incomplete or corrupt state poses severe operational risk. Before evaluating compliance or dispatching remediation, the engine validates that all datasets declared in a feature's `requires_data` contract exist and are fresh. If a command times out (e.g., `show interfaces switchport` fails), the engine switches to a `PARTIAL` collection state:
+Automating changes against incomplete or corrupt data poses severe operational risk. Before evaluating compliance or dispatching remediation, the engine validates that all datasets declared in a feature's `requires_data` contract exist and are fresh. If a command times out (e.g., `show interfaces switchport` fails), the engine switches to a `PARTIAL` collection state:
 * **Fail-Closed Execution:** Downstream features missing data are marked `BLOCKED`, preventing destructive remediation on incomplete data.
 * **Dependency Propagation:** Features that depend on a blocked upstream feature automatically cascade to `BLOCKED`.
 * **Fault Isolation:** Unrelated features with complete datasets (e.g., VLANs, Syslog, SNMP) continue executing safely.
@@ -321,7 +321,7 @@ def resolve_pipeline(pipeline):
 
 The topological sort compiles the `depends_on` definitions from the `PIPELINE` registry into a deterministic sequence across switching, routing, security, and services:
 
-![NAT Compliance Unit Tests Terminal](dag.png)
+![NAT Compliance Unit Tests Terminal](sreenshots/dag.png)
 
 ---
 
@@ -411,6 +411,10 @@ def validate_collection(device_state, feature_config, transport):
 				)
 
 	return len(failures) == 0, failures 
+ 
+
+
+
 ```
 
 ---
@@ -419,32 +423,7 @@ def validate_collection(device_state, feature_config, transport):
 
 Consider a Cisco Catalyst switch where `show interfaces switchport` times out during Netmiko collection, but `show vlan`, `show ip int brief`, `show run`, and `show logging` succeed:
 
-```mermaid
-flowchart TD
-    A[Netmiko Collection] --> B[Status: PARTIAL]
-    B --> C[VLANs]
-    C --> D[Interfaces]
-    D --> E[Access Ports]
-    D --> F[Trunk Ports]
-    D --> G[SNMP]
-    D --> H[Syslog]
-    F --> I[EtherChannel]
-    I --> J[STP]
-    E --> K[DHCP Snooping]
-    F --> K
-    K --> L[DAI]
-
-    M[Missing 'switchports' Data] -.-> E
-    M -.-> F
-
-    classDef success fill:#238636,stroke:#196c2e,color:#fff
-    classDef blocked fill:#da3633,stroke:#a40e26,color:#fff
-    classDef partial fill:#d29922,stroke:#9e6a03,color:#fff
-
-    class C,D,G,H success
-    class E,F,I,J,K,L blocked
-    class B,M partial
-```
+![NAT Compliance Unit Tests Terminal](sreenshots/collector-diagram.png)
 
 **Outcome Matrix:**
 
