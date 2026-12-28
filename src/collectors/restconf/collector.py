@@ -1,59 +1,79 @@
-import requests
-import json
+from src.utils.helpers import restconf_get 
+from src.core.enums import CollectionStatus
+
 def collect_restconf_state(restconf, log):
-    restconf_state = {}
+    session = restconf.session
+    base_url = restconf.base_url
 
-    try:
-        session = restconf.session
-        session.verify = False
+    restconf_dict = {
+            "collection_status": CollectionStatus.FAILED.value,
+            "transport": "RESTCONF",
+            "errors": [],
+            "data": {},
+        }
+    feature_collect_status = {}
+    restconf_dict["feature_collect_status"] = feature_collect_status
 
-        base_url = restconf.base_url
-
-        # Interface
-        interface_url = (
-            f"{base_url}/Cisco-IOS-XE-native:native/interface"
+    # Interface
+    interface_output, interface_status, interface_error = restconf_get(
+            session, base_url, "Cisco-IOS-XE-native:native/interface"
         )
-
-        restconf_state["interface_restconf"] = (
-            restconf_get(session, interface_url)
+    restconf_dict["data"]["interface_restconf"] = interface_output
+    feature_collect_status["interface_restconf"] = interface_status
+    if interface_error:
+        restconf_dict["errors"].append(interface_error)
+    #OSPF 
+    ospf_output, ospf_status, ospf_error = restconf_get(
+            session, base_url, "Cisco-IOS-XE-native:native/router"
         )
-        # OSPF configuration
-        ospf_url = (
-            f"{base_url}/Cisco-IOS-XE-native:native/router"
-        )
+    restconf_dict["data"]["ospf_restconf"] = ospf_output
+    feature_collect_status["ospf_restconf"] = ospf_status
+    if ospf_error:
+        restconf_dict["errors"].append(ospf_error)
+    empty_features = []
+    failed_features = []
+    unknown_features = []
+    successful_features = []
+    for feature, value in restconf_dict["feature_collect_status"].items():
+        if value == CollectionStatus.FAILED.value:
+            failed_features.append(feature)
+        elif value == CollectionStatus.EMPTY.value:
+            empty_features.append(feature)
+        elif value != CollectionStatus.SUCCESS.value: 
+            unknown_features.append(feature)
+        else:
+            successful_features.append(feature)
+    
+    total_features = len(feature_collect_status)
+    total_empty = len(empty_features)
+    total_unsuccessful = len(failed_features) + len(unknown_features)
 
-        restconf_state["ospf_restconf"] = (
-            restconf_get(session, ospf_url)
-        )
-        print(json.dumps(restconf_state["ospf_restconf"], indent=4))
-        # OSPF operational state
-        ospf_oper_url = (
-            f"{base_url}/Cisco-IOS-XE-ospf-oper:ospf-oper-data"
-        )
+    if total_features - total_unsuccessful == 0:
+        log.error(
+                f"[FAILED or UNKNOWN] to collect via RESTCONF | {failed_features}"
+            )   
+        restconf_dict["collection_status"] = CollectionStatus.FAILED.value
+    elif total_unsuccessful >= 1: 
+        log.warning(
+                f"[PARTIAL FAILURE or UNKNOWN] to collect RESTCONF | {failed_features}"
+            )
+        restconf_dict["collection_status"] = CollectionStatus.PARTIAL.value
+    elif total_empty >= 1:
+        if total_features - total_empty == 0:
+            log.warning(
+                    f"[EMPTY] RESTCONF Collection | {empty_features}"
+                )
+            restconf_dict["collection_status"] = CollectionStatus.EMPTY.value
+        else:
+            log.warning(
+                    f"[PARTIAL EMPTY] Collection | {empty_features}"
+                )
+            restconf_dict["collection_status"] = CollectionStatus.SUCCESS.value
+    else:
+        log.info(
+                f"RESTCONF Collection Successful"
+            )
+        restconf_dict["collection_status"] = CollectionStatus.SUCCESS.value
+        
+    return restconf_dict 
 
-        restconf_state["ospf_oper_restconf"] = (
-            restconf_get(session, ospf_oper_url)
-        )
-
-
-    except Exception as e:
-        log.exception(
-            f"RESTCONF collection failed | {restconf.device_ip} | {e}"
-        )
-
-    return restconf_state
-
-def restconf_get(session, url):
-    try:
-        response = session.get(url,timeout=120)
-
-        response.raise_for_status()
-        if response.status_code == 204 or not response.text.strip():
-            return {}
-
-        return response.json()
-    except requests.exceptions.HTTPError as e:
-        raise Exception(f"RESTCONF HTTP error: {e} | URL: {url}")
-
-    except requests.exceptions.RequestException as e:
-        raise Exception(f"RESTCONF request failed: {e} | URL: {url}")

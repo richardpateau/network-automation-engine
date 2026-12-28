@@ -1,12 +1,11 @@
-from src.core.enums import OperationalStatus
 from src.pipeline.resolver import resolve_pipeline
-
+from src.core.enums import OperationalStatus
+from src.collectors.validation import validate_collection
 def has_expected_config(feature, context):
-
 
     value = context.get(feature)
     if value is None:
-        return False
+        return False 
 
     if feature in {
         "vlans",
@@ -19,7 +18,6 @@ def has_expected_config(feature, context):
     }:
         return bool(value)
 
-    # Interfaces: an interface name alone is not sufficient.
     if feature == "interfaces":
         return any(
             bool(item.get("description"))
@@ -112,47 +110,68 @@ def run_pipeline(
 ):
     order = resolve_pipeline(pipeline)
 
+    compliance_outcome = {}
+    device_result["compliance_outcome"] = compliance_outcome
+
     if context is None:
         context = {}
 
     device_role = str(device_role).lower().strip()
 
-    compliance_outcome = {}
-    device_result["compliance_outcome"] = compliance_outcome
-
     for feature in order:
         compliance_outcome[feature] = "SKIPPED"
-
         feature_config = pipeline[feature]
         context_key = feature_config.get("context_key", feature)
 
         allowed_roles = feature_config.get("device_roles")
-
-        if allowed_roles and device_role not in allowed_roles:
-            log.debug(
-                "Skipping feature | %s | Device role '%s' not in allowed roles %s",
-                feature,
-                device_role,
-                allowed_roles
-            )
-            continue
-
-        # Role and intent skips are optional. Propagate failures through
-        # intermediate features even if they have no intended configuration.
-        for dependency in feature_config["depends_on"]:
-            outcome = compliance_outcome[dependency]
-            if outcome in {"FAILED", "BLOCKED", "UNKNOWN"}:
-                compliance_outcome[feature] = "BLOCKED"
-                log.warning("Blocking %s | Dependency %s is %s", feature, dependency, outcome)
-                break
-        if compliance_outcome[feature] == "BLOCKED":
-            continue
 
         if not has_expected_config(context_key, context):
             log.debug(
                 "Skipping feature | %s | No expected configuration",
                 feature
             )
+            continue
+
+        if allowed_roles:
+            if device_role not in allowed_roles:
+                log.debug(
+                    "Skipping feature | %s | Device role '%s' not in allowed roles %s",
+                    feature,
+                    device_role,
+                    allowed_roles
+                )
+                continue
+        dependencies = feature_config["depends_on"]
+        for dependency in dependencies: 
+            if compliance_outcome[dependency] in {
+                "FAILED",
+                "BLOCKED", 
+                "UNKNOWN"
+            }:
+                compliance_outcome[feature] = "BLOCKED"
+                log.warning(
+                        "Blocking Feature | %s | Dependency %s has status %s",
+                        feature,
+                        dependency,
+                        compliance_outcome[dependency]
+                    )
+                break 
+        if compliance_outcome[feature] == "BLOCKED":
+            continue 
+
+        valid, failures = validate_collection(
+                device_state, feature_config, transport
+            )
+        if not valid:
+            log.warning(
+                    f"[COLLECTION] Skipping feature due to collection error | {feature}"
+                    f" | Reason: {failures}"
+                )
+            device_result["critical_issues"].append(
+                    f"[COLLECTION] Skipping feature due to collection error | {feature}"
+                    f" | Reason: {failures}"
+                )
+            compliance_outcome[feature] = "BLOCKED"
             continue
 
         compliance_function = feature_config["function"]
@@ -162,25 +181,26 @@ def run_pipeline(
                 session,
                 device_ip,
                 context,
-                device_state,
+                device_state["data"],
                 device_result,
                 log,
                 transport,
+
             )
-            if status in {OperationalStatus.SUCCESS.value, OperationalStatus.DRY_RUN.value}:
-                compliance_outcome[feature] = status
-            elif status in {
+            if status in {
                 OperationalStatus.FAILED_CONFIG.value,
                 OperationalStatus.FAILED_VALIDATION.value,
-                OperationalStatus.ERROR.value,
+                OperationalStatus.ERROR.value
             }:
                 compliance_outcome[feature] = "FAILED"
-            else:
+            elif status == OperationalStatus.SUCCESS.value: 
+                compliance_outcome[feature] = "SUCCESS"
+            elif status == OperationalStatus.DRY_RUN.value:
+                compliance_outcome[feature] = "DRY_RUN"
+            else: 
                 compliance_outcome[feature] = "UNKNOWN"
-                device_result["critical_issues"].append(f"{feature} returned unknown status {status!r}")
 
         except Exception as e:
-            compliance_outcome[feature] = "FAILED"
             log.exception(
                 "Pipeline failed | %s | %s",
                 feature,
@@ -190,5 +210,6 @@ def run_pipeline(
             device_result["critical_issues"].append(
                 f"{feature} pipeline failure"
             )
+            compliance_outcome[feature] = "FAILED"
 
     return device_result

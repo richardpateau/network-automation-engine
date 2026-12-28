@@ -11,3 +11,9 @@ class StepStatus(Enum):
 	FAILED = "FAILED" 
 	ERROR = "ERROR"
 	DRY_RUN = "DRY_RUN"
+class CollectionStatus(Enum):
+	SUCCESS = "SUCCESS"
+	FAILED = "FAILED"
+	STALE = "STALE"
+	EMPTY = "EMPTY"
+	PARTIAL = "PARTIAL"

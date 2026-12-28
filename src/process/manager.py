@@ -1,14 +1,13 @@
 import logging
 from datetime import datetime, timezone
 logger = logging.getLogger(__name__)
-import time
 from src.conn_transports.session_manager import get_session
 from src.collectors.restconf.collector import collect_restconf_state
 from src.collectors.netconf.collector import collect_netconf_state
 from src.collectors.cli.collector import collect_device_state
 from src.pipeline.runner import run_pipeline
 from src.pipeline.features import PIPELINE
-from src.core.enums import OperationalStatus
+from src.core.enums import OperationalStatus, CollectionStatus
 class MergingLoggerAdapter(logging.LoggerAdapter):
 
     def process(self, msg, kwargs):
@@ -88,13 +87,10 @@ def main_process(task):
         "errors": []
     }
 
-
-    start = time.time()
-
     try:
         with get_session(device) as session:
             transport = device.get("transport", "NETMIKO")
-
+            device_result["connection"]["transport"] = transport
             if transport == "NETMIKO":
                 device_state = collect_device_state(
                         session
@@ -103,6 +99,19 @@ def main_process(task):
                 device_state = collect_netconf_state(
                         session, adapter
                     )
+                status = device_state.get("collection_status")
+                error = device_state.get("error") or "Invalid collection status"
+                device_result["collection_status"] = status 
+
+                if status != CollectionStatus.SUCCESS.value:
+                    device_result["status"] = OperationalStatus.FAILED_VALIDATION.value 
+                    device_result["errors"].append(error)
+                    adapter.error(
+                            "Collection validation failed | Status: %s | Error: %s",
+                            status,
+                            error
+                        )
+                    return device_result
             elif transport == "RESTCONF":
                 device_state = collect_restconf_state(
                         session, adapter

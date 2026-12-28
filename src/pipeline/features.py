@@ -34,7 +34,10 @@ PIPELINE = {
         "depends_on": [],
         "context_key": "vlans",
     	"transport": "NETMIKO",
-        "device_roles": ["access_switch", "core_switch"]
+        "device_roles": ["access_switch", "core_switch"],
+        "requires_data": {
+            "NETMIKO": ["vlans"]
+        }
     },
 
     "interfaces": {
@@ -42,7 +45,10 @@ PIPELINE = {
         "depends_on": ["vlans"],
         "context_key": "interfaces",
     	"transport": "NETMIKO",
-        "device_roles": ["access_switch", "core_switch"]
+        "device_roles": ["access_switch", "core_switch"],
+        "requires_data": {
+            "NETMIKO": ["interfaces"]
+        }
     },
 
     "access_ports": {
@@ -50,7 +56,10 @@ PIPELINE = {
         "depends_on": ["vlans", "interfaces"],
         "context_key": "access_ports",
     	"transport": "NETMIKO",
-        "device_roles": ["access_switch", "core_switch"]
+        "device_roles": ["access_switch", "core_switch"],
+        "requires_data": {
+            "NETMIKO": ["switchports"]
+        }
     },
 
     "trunk_ports": {
@@ -58,6 +67,9 @@ PIPELINE = {
         "depends_on": ["vlans", "interfaces"],
         "context_key": "trunk_ports",
     	"transport": "NETMIKO",
+        "requires_data": {
+            "NETMIKO": ["switchports"]
+        }
     },
 
     "etherchannel": {
@@ -69,7 +81,10 @@ PIPELINE = {
         ],
         "context_key": "etherchannel",
     	"transport": "NETMIKO",
-        "device_roles": ["access_switch", "core_switch"]
+        "device_roles": ["access_switch", "core_switch"],
+        "requires_data": {
+            "NETMIKO": ["running_config"]
+        }
     },
 
     "stp": {
@@ -80,7 +95,10 @@ PIPELINE = {
         ],
         "context_key": "stp",
     	"transport": "NETMIKO",
-        "device_roles": ["access_switch", "core_switch"]
+        "device_roles": ["access_switch", "core_switch"],
+         "requires_data": {
+            "NETMIKO": ["stp"]
+        }
     },
 
     "stp_interfaces": {
@@ -91,7 +109,10 @@ PIPELINE = {
         ],
         "context_key": "interfaces",
     	"transport": "NETMIKO",
-        "device_roles": ["access_switch", "core_switch"]
+        "device_roles": ["access_switch", "core_switch"],
+        "requires_data": {
+            "NETMIKO": ["running_config"]
+        }
     },
 
 
@@ -103,7 +124,10 @@ PIPELINE = {
         ],
         "context_key": "roas",
     	"transport": "RESTCONF",
-        "device_roles": ["edge_router"]
+        "device_roles": ["edge_router"],
+        "requires_data": {
+            "RESTCONF": ["interface_restconf"]
+        }
     },
 
     "hsrp": {
@@ -113,7 +137,10 @@ PIPELINE = {
         ],
         "context_key": "hsrp",
     	"transport": "NETCONF",
-        "device_roles": ["edge_router"]
+        "device_roles": ["edge_router"],
+        "requires_data": {
+            "NETCONF": ["native_netconf"]
+        }
     },
 
     "ospf": {
@@ -123,7 +150,10 @@ PIPELINE = {
         ],
         "context_key": "ospf",
     	"transport": "RESTCONF",
-        "device_roles": ["edge_router"]
+        "device_roles": ["edge_router"],
+        "requires_data": {
+            "RESTCONF": ["ospf_restconf"]
+        }
     },
 
     "static_routes": {
@@ -133,7 +163,10 @@ PIPELINE = {
         ],
         "context_key": "static_routes",
     	"transport": "NETCONF",
-        "device_roles": ["edge_router"]
+        "device_roles": ["edge_router"],
+        "requires_data": {
+            "NETCONF": ["native_netconf"]
+        }
     },
 
     "nat": {
@@ -143,8 +176,11 @@ PIPELINE = {
             "roas"
         ],
         "context_key": "nat",
-    	"transport": "NETMIKO",
-        "device_roles": ["edge_router"]
+    	"transport": "NETCONF",
+        "device_roles": ["edge_router"],
+        "requires_data": {
+            "NETCONF": ["native_netconf"]
+        }
     },
 
 
@@ -157,6 +193,9 @@ PIPELINE = {
         ],
         "context_key": "dhcp_snooping",
     	"transport": "NETMIKO",
+        "requires_data": {
+            "NETMIKO": ["running_config"]
+        }
     },
 
     "dai": {
@@ -166,6 +205,9 @@ PIPELINE = {
         ],
         "context_key": "dai",
     	"transport": "NETMIKO",
+        "requires_data": {
+            "NETMIKO": ["running_config", "dai_interfaces"]
+        }
     },
 
     "port_security": {
@@ -175,6 +217,9 @@ PIPELINE = {
         ], 
         "context_key": "port_security",
     	"transport": "NETMIKO",
+        "requires_data": {
+            "NETMIKO": ["running_config"]
+        }
     },
 
 
@@ -186,6 +231,9 @@ PIPELINE = {
         ],
         "context_key": "dhcp",
     	"transport": "NETCONF",
+        "requires_data": {
+            "NETCONF": ["native_netconf"]
+        }
     },
 
     "ntp": {
@@ -195,7 +243,10 @@ PIPELINE = {
         ],
         "context_key": "ntp",
     	"transport": "NETCONF",
-        "device_roles": ["edge_router"]
+        "device_roles": ["edge_router"],
+        "requires_data": {
+            "NETCONF": ["native_netconf"]
+        }
     },
 
     "snmp": {
@@ -204,6 +255,10 @@ PIPELINE = {
             "interfaces"
         ],
         "context_key": "snmp",
+        "requires_data": {
+            "NETCONF": ["native_netconf"],
+            "NETMIKO": ["running_config"]
+        }
     },
 
     "syslog": {
@@ -212,6 +267,10 @@ PIPELINE = {
             "interfaces"
         ],
         "context_key": "syslog",
+        "requires_data": {
+            "NETMIKO": ["syslog", "running_config"],
+            "NETCONF": ["native_netconf"]
+        }
     },
 	"cdp": {
 		    "function": compliance_cdp,
@@ -219,6 +278,10 @@ PIPELINE = {
 		        "interfaces"
 		    ],
 		   	"context_key": "cdp",
+            "requires_data": {
+            "NETMIKO": ["cdp", "cdp_interface"],
+            "NETCONF": ["native_netconf"]
+            }
 		},
 			
 

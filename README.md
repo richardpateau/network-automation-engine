@@ -65,6 +65,12 @@ A successful command push does not guarantee compliance. The engine re-queries t
 ### 5. Safe Change Management (`DRY_RUN` Mode)
 Built-in `DRY_RUN` execution intercepts the pipeline before any network sockets are touched. It evaluates drift, renders templates in memory, and writes planned changes to `final_compliance_report.json` for Change Advisory Board (CAB) review.
 
+### 6. Fail-Closed Collection Validation & Fault Isolation
+Automating changes against incomplete or corrupt state poses severe operational risk. Before evaluating compliance or dispatching remediation, the engine validates that all datasets declared in a feature's `requires_data` contract exist and are fresh. If a command times out (e.g., `show interfaces switchport` fails), the engine switches to a `PARTIAL` collection state:
+* **Fail-Closed Execution:** Downstream features missing data are marked `BLOCKED`, preventing destructive remediation on incomplete data.
+* **Dependency Propagation:** Features that depend on a blocked upstream feature automatically cascade to `BLOCKED`.
+* **Fault Isolation:** Unrelated features with complete datasets (e.g., VLANs, Syslog, SNMP) continue executing safely.
+
 ---
 
 ## Jinja2 Template Architecture
@@ -319,7 +325,145 @@ The topological sort compiles the `depends_on` definitions from the `PIPELINE` r
 
 ---
 
-### 3. Context-Aware Execution Gating (`has_expected_config`)
+### 3. Collection Validation & Dynamic Failure Propagation
+
+Rather than assuming all operational show commands or YANG RPCs succeed, the engine evaluates device collection health using `validate_collection()` before executing any compliance logic.
+
+Each protocol in the pipeline registry explicitly defines its prerequisite data contracts per transport via `requires_data`.
+
+```mermaid
+flowchart TD
+    A[Device State Collection] --> B{Collection Status}
+    B -->|FAILED / EMPTY / STALE| C[Block All Features]
+    B -->|SUCCESS| D[Validate Feature Datasets]
+    B -->|PARTIAL| E[Evaluate Feature Data Contracts]
+
+    E --> F[Feature Has Required Data?]
+    F -->|Yes| G[Check Upstream Dependencies]
+    F -->|No| H[Mark BLOCKED]
+
+    G -->|All Upstream SUCCESS| I[Execute Compliance & Remediation]
+    G -->|Upstream FAILED / BLOCKED| H
+
+    classDef success fill:#238636,stroke:#196c2e,color:#fff
+    classDef blocked fill:#da3633,stroke:#a40e26,color:#fff
+    classDef partial fill:#d29922,stroke:#9e6a03,color:#fff
+
+    class I success
+    class C,H blocked
+    class A,B,E,F,G partial
+```
+
+#### Collection Status Evaluation (`src/collectors/validation.py`)
+
+The validator enforces a strict status gate:
+
+| Collection Status | Pipeline Action | Operational Justification |
+| :--- | :--- | :--- |
+| **`SUCCESS`** | Proceed to feature dataset validation | All collection commands succeeded. |
+| **`PARTIAL`** | Execute eligible features only | Non-critical commands failed; execute features with complete data contracts. |
+| **`FAILED`** | Block all features (`BLOCKED`) | Transport or authentication failure; prevent executing on blind state. |
+| **`EMPTY`** | Block all features (`BLOCKED`) | Zero data returned from device; prevent false-positive drift alarms. |
+| **`STALE`** | Block all features (`BLOCKED`) | Cached state exceeds validity TTL; prevent acting on outdated state. |
+
+```python
+def validate_collection(device_state, feature_config, transport):
+	failures = []
+	collection_state = device_state.get("collection_status")
+	if collection_state == CollectionStatus.FAILED.value:
+		failures.append(
+				f"[COLLECTION ERROR] Failed to collect via {transport}"
+			)
+		return False, failures
+	elif collection_state == CollectionStatus.EMPTY.value: 
+		failures.append(
+				f"[COLLECTION EMPTY] Empty collection via {transport}"
+			)
+		return False, failures
+	elif collection_state == CollectionStatus.STALE.value: 
+		failures.append(
+				f"[COLLECTION STALE] Stale collection via {transport}"
+			)
+		return False, failures
+	elif collection_state not in {
+		CollectionStatus.SUCCESS.value,
+		CollectionStatus.PARTIAL.value
+	}:
+		failures.append(
+				f"[COLLECTION STATE UNKNOWN] Unknown collection via {transport}"
+			)
+		return False, failures
+
+	data = device_state.get("data") or {}
+ 	protocol_name = feature_config.get("context_key")
+	required_data = feature_config.get("requires_data", {}).get(transport) or []
+	if not required_data:
+		failures.append(
+				f"[MISSING REQUIRED DATA] | {protocol_name}"
+			)
+		return False, failures
+	for collected_data in required_data:
+		grab_data = data.get(collected_data)
+
+		if not grab_data:
+			failures.append(
+					f"[COLLECTION ERROR] | Missing {collected_data}"
+				)
+
+	return len(failures) == 0, failures 
+```
+
+---
+
+#### Case Study: Partial Collection Failure & Dynamic Blocking
+
+Consider a Cisco Catalyst switch where `show interfaces switchport` times out during Netmiko collection, but `show vlan`, `show ip int brief`, `show run`, and `show logging` succeed:
+
+```mermaid
+flowchart TD
+    A[Netmiko Collection] --> B[Status: PARTIAL]
+    B --> C[VLANs]
+    C --> D[Interfaces]
+    D --> E[Access Ports]
+    D --> F[Trunk Ports]
+    D --> G[SNMP]
+    D --> H[Syslog]
+    F --> I[EtherChannel]
+    I --> J[STP]
+    E --> K[DHCP Snooping]
+    F --> K
+    K --> L[DAI]
+
+    M[Missing 'switchports' Data] -.-> E
+    M -.-> F
+
+    classDef success fill:#238636,stroke:#196c2e,color:#fff
+    classDef blocked fill:#da3633,stroke:#a40e26,color:#fff
+    classDef partial fill:#d29922,stroke:#9e6a03,color:#fff
+
+    class C,D,G,H success
+    class E,F,I,J,K,L blocked
+    class B,M partial
+```
+
+**Outcome Matrix:**
+
+| Feature | Pipeline Status | State Justification |
+| :--- | :---: | :--- |
+| **VLANs** | `SUCCESS` | Required dataset `["vlans"]` present; executed and verified. |
+| **Interfaces** | `SUCCESS` | Required dataset `["interfaces"]` present; executed and verified. |
+| **Access Ports** | **`BLOCKED`** | Missing required dataset `["switchports"]`; fails closed. |
+| **Trunk Ports** | **`BLOCKED`** | Missing required dataset `["switchports"]`; fails closed. |
+| **EtherChannel** | **`BLOCKED`** | Blocked because upstream dependency `trunk_ports` is `BLOCKED`. |
+| **STP** | **`BLOCKED`** | Blocked because upstream dependency `etherchannel` is `BLOCKED`. |
+| **DHCP Snooping** | **`BLOCKED`** | Blocked because upstream dependencies (`access_ports`, `trunk_ports`) are `BLOCKED`. |
+| **DAI** | **`BLOCKED`** | Blocked because upstream dependency `dhcp_snooping` is `BLOCKED`. |
+| **SNMP** | `SUCCESS` | Independent feature; required dataset `["running_config"]` present. |
+| **Syslog** | `SUCCESS` | Independent feature; required datasets `["syslog", "running_config"]` present. |
+
+---
+
+### 4. Context-Aware Execution Gating (`has_expected_config`)
 
 Network devices vary in role; an access switch does not require OSPF, while a core router does not run Port Security. 
 
@@ -424,7 +568,7 @@ def has_expected_config(feature, context):
 
 ---
 
-### 4. Pipeline Execution & Role Filtering (`run_pipeline`)
+### 5. Pipeline Execution & Role Filtering (`run_pipeline`)
 
 The `run_pipeline()` runner coordinates execution per device:
 1. **Topological Ordering:** Computes the execution order via `resolve_pipeline(pipeline)`.
@@ -446,26 +590,20 @@ def run_pipeline(
 ):
     order = resolve_pipeline(pipeline)
 
+    compliance_outcome = {}
+    device_result["compliance_outcome"] = compliance_outcome
+
     if context is None:
         context = {}
 
     device_role = str(device_role).lower().strip()
 
     for feature in order:
-
+        compliance_outcome[feature] = "SKIPPED"
         feature_config = pipeline[feature]
         context_key = feature_config.get("context_key", feature)
 
         allowed_roles = feature_config.get("device_roles")
-
-        if allowed_roles and device_role not in allowed_roles:
-            log.debug(
-                "Skipping feature | %s | Device role '%s' not in allowed roles %s",
-                feature,
-                device_role,
-                allowed_roles
-            )
-            continue
 
         if not has_expected_config(context_key, context):
             log.debug(
@@ -474,19 +612,73 @@ def run_pipeline(
             )
             continue
 
+        if allowed_roles:
+            if device_role not in allowed_roles:
+                log.debug(
+                    "Skipping feature | %s | Device role '%s' not in allowed roles %s",
+                    feature,
+                    device_role,
+                    allowed_roles
+                )
+                continue
+        dependencies = feature_config["depends_on"]
+        for dependency in dependencies: 
+            if compliance_outcome[dependency] in {
+                "FAILED",
+                "BLOCKED", 
+                "UNKNOWN"
+            }:
+                compliance_outcome[feature] = "BLOCKED"
+                log.warning(
+                        "Blocking Feature | %s | Dependency %s has status %s",
+                        feature,
+                        dependency,
+                        compliance_outcome[dependency]
+                    )
+                break 
+        if compliance_outcome[feature] == "BLOCKED":
+            continue 
+
+        valid, failures = validate_collection(
+                device_state, feature_config, transport
+            )
+        if not valid:
+            log.warning(
+                    f"[COLLECTION] Skipping feature due to collection error | {feature}"
+                    f" | Reason: {failures}"
+                )
+            device_result["critical_issues"].append(
+                    f"[COLLECTION] Skipping feature due to collection error | {feature}"
+                    f" | Reason: {failures}"
+                )
+            compliance_outcome[feature] = "BLOCKED"
+            continue
+
         compliance_function = feature_config["function"]
 
         try:
-            compliance_function(
+            _, status = compliance_function(
                 session,
                 device_ip,
                 context,
-                device_state,
+                device_state["data"],
                 device_result,
                 log,
                 transport,
 
             )
+            if status in {
+                OperationalStatus.FAILED_CONFIG.value,
+                OperationalStatus.FAILED_VALIDATION.value,
+                OperationalStatus.ERROR.value
+            }:
+                compliance_outcome[feature] = "FAILED"
+            elif status == OperationalStatus.SUCCESS.value: 
+                compliance_outcome[feature] = "SUCCESS"
+            elif status == OperationalStatus.DRY_RUN.value:
+                compliance_outcome[feature] = "DRY_RUN"
+            else: 
+                compliance_outcome[feature] = "UNKNOWN"
 
         except Exception as e:
             log.exception(
@@ -498,38 +690,39 @@ def run_pipeline(
             device_result["critical_issues"].append(
                 f"{feature} pipeline failure"
             )
+            compliance_outcome[feature] = "FAILED"
 
     return device_result
 ```
 
 ---
 
-### 5. Master Feature Pipeline Registry
+### 6. Master Feature Pipeline Registry
 
 The complete pipeline registry defines dependencies, data context keys, transport mechanisms, and target device roles across 20 distinct protocol modules:
 
-| Feature Key | Compliance Function | Dependencies (`depends_on`) | Context Key | Transport | Authorized Device Roles |
+| Feature Key | Compliance Function | Dependencies (`depends_on`) | Required Datasets (`requires_data`) | Transport | Authorized Device Roles |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **`vlans`** | `compliance_vlans` | *(None)* | `vlans` | NETMIKO | `access_switch`, `core_switch` |
-| **`interfaces`** | `compliance_interface` | `vlans` | `interfaces` | NETMIKO | `access_switch`, `core_switch` |
-| **`access_ports`** | `compliance_access` | `vlans`, `interfaces` | `access_ports` | NETMIKO | `access_switch`, `core_switch` |
-| **`trunk_ports`** | `compliance_trunk` | `vlans`, `interfaces` | `trunk_ports` | NETMIKO | *(All Switches)* |
-| **`etherchannel`** | `compliance_etherchannel` | `vlans`, `interfaces`, `trunk_ports` | `etherchannel` | NETMIKO | `access_switch`, `core_switch` |
-| **`stp`** | `compliance_stp_global` | `vlans`, `etherchannel` | `stp` | NETMIKO | `access_switch`, `core_switch` |
-| **`stp_interfaces`** | `compliance_stp_interfaces` | `vlans`, `etherchannel` | `interfaces` | NETMIKO | `access_switch`, `core_switch` |
-| **`roas`** | `compliance_roas` | `vlans`, `interfaces` | `roas` | RESTCONF | `edge_router` |
-| **`hsrp`** | `compliance_hsrp` | `roas` | `hsrp` | NETCONF | `edge_router` |
-| **`ospf`** | `compliance_ospf` | `roas` | `ospf` | RESTCONF | `edge_router` |
-| **`static_routes`** | `compliance_static` | `interfaces` | `static_routes` | NETCONF | `edge_router` |
-| **`nat`** | `compliance_nat` | `interfaces`, `roas` | `nat` | NETMIKO | `edge_router` |
-| **`dhcp_snooping`** | `compliance_snooping` | `vlans`, `access_ports`, `trunk_ports` | `dhcp_snooping` | NETMIKO | *(All Switches)* |
-| **`dai`** | `compliance_dai` | `dhcp_snooping` | `dai` | NETMIKO | *(All Switches)* |
-| **`port_security`** | `compliance_port_security` | `access_ports` | `port_security` | NETMIKO | *(All Switches)* |
-| **`dhcp`** | `compliance_dhcp` | `interfaces`, `roas` | `dhcp` | NETCONF | *(Routers/Switches)* |
-| **`ntp`** | `compliance_ntp` | `interfaces` | `ntp` | NETCONF | `edge_router` |
-| **`snmp`** | `compliance_snmp` | `interfaces` | `snmp` | *(Multi)* | *(All Devices)* |
-| **`syslog`** | `compliance_syslog` | `interfaces` | `syslog` | *(Multi)* | *(All Devices)* |
-| **`cdp`** | `compliance_cdp` | `interfaces` | `cdp` | NETMIKO | *(All Devices)* |
+| **`vlans`** | `compliance_vlans` | *(None)* | `NETMIKO: ["vlans"]` | NETMIKO | `access_switch`, `core_switch` |
+| **`interfaces`** | `compliance_interface` | `vlans` | `NETMIKO: ["interfaces"]` | NETMIKO | `access_switch`, `core_switch` |
+| **`access_ports`** | `compliance_access` | `vlans`, `interfaces` | `NETMIKO: ["switchports"]` | NETMIKO | `access_switch`, `core_switch` |
+| **`trunk_ports`** | `compliance_trunk` | `vlans`, `interfaces` | `NETMIKO: ["switchports"]` | NETMIKO | *(All Switches)* |
+| **`etherchannel`** | `compliance_etherchannel` | `vlans`, `interfaces`, `trunk_ports` | `NETMIKO: ["running_config"]` | NETMIKO | `access_switch`, `core_switch` |
+| **`stp`** | `compliance_stp_global` | `vlans`, `etherchannel` | `NETMIKO: ["stp"]` | NETMIKO | `access_switch`, `core_switch` |
+| **`stp_interfaces`** | `compliance_stp_interfaces` | `vlans`, `etherchannel` | `NETMIKO: ["running_config"]` | NETMIKO | `access_switch`, `core_switch` |
+| **`roas`** | `compliance_roas` | `vlans`, `interfaces` | `RESTCONF: ["interface_restconf"]` | RESTCONF | `edge_router` |
+| **`hsrp`** | `compliance_hsrp` | `roas` | `NETCONF: ["native_netconf"]` | NETCONF | `edge_router` |
+| **`ospf`** | `compliance_ospf` | `roas` | `RESTCONF: ["ospf_restconf"]` | RESTCONF | `edge_router` |
+| **`static_routes`** | `compliance_static` | `interfaces` | `NETCONF: ["native_netconf"]` | NETCONF | `edge_router` |
+| **`nat`** | `compliance_nat` | `interfaces`, `roas` | `NETCONF: ["native_netconf"]` | NETCONF | `edge_router` |
+| **`dhcp_snooping`** | `compliance_snooping` | `vlans`, `access_ports`, `trunk_ports` | `NETMIKO: ["running_config"]` | NETMIKO | *(All Switches)* |
+| **`dai`** | `compliance_dai` | `dhcp_snooping` | `NETMIKO: ["running_config", "dai_interfaces"]` | NETMIKO | *(All Switches)* |
+| **`port_security`** | `compliance_port_security` | `access_ports` | `NETMIKO: ["running_config"]` | NETMIKO | *(All Switches)* |
+| **`dhcp`** | `compliance_dhcp` | `interfaces`, `roas` | `NETCONF: ["native_netconf"]` | NETCONF | *(Routers/Switches)* |
+| **`ntp`** | `compliance_ntp` | `interfaces` | `NETCONF: ["native_netconf"]` | NETCONF | `edge_router` |
+| **`snmp`** | `compliance_snmp` | `interfaces` | `NETCONF: ["native_netconf"]`<br>`NETMIKO: ["running_config"]` | *(Multi)* | *(All Devices)* |
+| **`syslog`** | `compliance_syslog` | `interfaces` | `NETMIKO: ["syslog", "running_config"]`<br>`NETCONF: ["native_netconf"]` | *(Multi)* | *(All Devices)* |
+| **`cdp`** | `compliance_cdp` | `interfaces` | `NETMIKO: ["cdp", "cdp_interface"]`<br>`NETCONF: ["native_netconf"]` | *(Multi)* | *(All Devices)* |
 
 ---
 
