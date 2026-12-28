@@ -73,13 +73,15 @@ Automating changes against incomplete or corrupt data poses severe operational r
 
 ---
 
-## Jinja2 Template Architecture
+# Multi-Transport Jinja2 Template Architecture
 
-The engine uses three distinct template patterns depending on the remediation strategy required:
+The engine decouples configuration syntax from application logic using **Jinja2 templates** across all three management planes (**CLI**, **NETCONF**, and **RESTCONF**). Templates are categorized into distinct operational patterns depending on transport requirements and whether the protocol requires active drift pruning.
 
-### Pattern 1: Two-Phase Active Purge (Syslog / SNMP)
+---
 
-For services where orphaned configurations create security risks (rogue syslog servers, unauthorized SNMP communities), templates implement **negation-then-enforcement**:
+### Pattern 1: CLI Two-Phase Active Purge (Syslog / SNMP)
+
+For services where orphaned configurations create security risks (such as rogue syslog servers or unauthorized SNMP communities), CLI templates implement **negation-then-enforcement**:
 
 ```jinja2
 {# templates/syslog_netmiko.j2 #}
@@ -101,11 +103,13 @@ logging host {{ h.get("host") }} transport {{ h.get("transport") }} port {{ h.ge
 {% endif %}
 ```
 
-**Why this matters:** Without the purge phase, a rogue `logging host 8.8.8.8` would persist alongside the authorized `10.10.10.50`, creating a silent data exfiltration channel.
+> **Why this matters:** Without the purge phase, a rogue `logging host 8.8.8.8` would persist alongside the authorized `10.10.10.50`, creating a silent data exfiltration vulnerability.
 
-### Pattern 2: Default Interface Purge (Access Ports)
+---
 
-For switchports that may have drifted into trunk mode or accumulated stale QoS/channel-group bindings:
+### Pattern 2: CLI Default Interface Purge (Access Ports)
+
+For switchports that may have drifted into 802.1Q trunk mode or accumulated stale QoS/channel-group bindings:
 
 ```jinja2
 {# templates/access_port.j2 #}
@@ -117,11 +121,13 @@ interface {{ a.access_interface }}
 {% endfor %}
 ```
 
-**Why this matters:** `default interface` wipes all residual trunk encapsulation (`switchport trunk encapsulation dot1q`), native VLAN overrides, and channel-group bindings in one atomic operation.
+> **Why this matters:** `default interface` wipes all residual trunk encapsulation (`switchport trunk encapsulation dot1q`), native VLAN overrides, and channel-group bindings in one atomic operation before applying the access configuration.
 
-### Pattern 3: Standard Declarative (VLAN / STP / Interface)
+---
 
-For additive-only configurations where idempotency is guaranteed by the protocol:
+### Pattern 3: CLI Standard Declarative (VLANs / STP / Interface)
+
+For additive configurations where idempotency is handled natively by the network operating system:
 
 ```jinja2
 {# templates/vlan.j2 #}
@@ -132,6 +138,147 @@ vlan {{ vlan.vlan_id }}
 ```
 
 ---
+
+### Pattern 4: NETCONF Model-Driven Active Pruning (`nc:operation="remove"`)
+
+In NETCONF, simply omitting a parameter in an `<edit-config>` RPC does not delete it from the running datastore. To purge rogue static routes or stale interface NAT boundaries, templates inject the IETF NETCONF operation attribute `nc:operation="remove"`:
+
+#### A. Static Route Removal (`templates/delete_static_route.j2`)
+```jinja2
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <ip>
+            <route>
+                <ip-route-interface-forwarding-list nc:operation="remove">
+                    <prefix>{{ network }}</prefix>
+                    <mask>{{ mask }}</mask>
+                </ip-route-interface-forwarding-list>
+            </route>
+        </ip>
+    </native>
+</config>
+```
+
+#### B. Interface NAT Boundary Removal (`templates/delete_nat_interface.j2`)
+```jinja2
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+    <interface>
+      <{{ interface_type }}>
+        <name>{{ interface_num }}</name>
+        <ip>
+          <nat xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-nat" operation="remove"/>
+        </ip>
+      </{{ interface_type }}>
+    </interface>
+  </native>
+</config>
+```
+
+> **Why this matters:** Using `nc:operation="remove"` allows the engine to surgically excise rogue routes (such as an unauthorized `8.8.8.0/24`) without needing to flush or disrupt adjacent production routes.
+
+---
+
+### Pattern 5: NETCONF Declarative Model-Driven XML (Static Routing / NAT)
+
+For complex multi-parameter features, templates construct hierarchical XML matching the `Cisco-IOS-XE-native` YANG schema, conditionally rendering optional metadata such as route names or custom Administrative Distances (AD):
+
+#### Fully Specified Static Route (`templates/fully_specified_route.j2`)
+```jinja2
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <ip>
+            <route>
+                <ip-route-interface-forwarding-list>
+                    <prefix>{{ network }}</prefix>
+                    <mask>{{ mask }}</mask>
+                    <fwd-list>
+                        <fwd>{{ exit_interface }}</fwd>
+                        <interface-next-hop>
+                            {% if next_hop %}
+                            <ip-address>{{ next_hop }}</ip-address>
+                            {% endif %}
+                            {% if name %}
+                            <name>{{ name }}</name>
+                            {% endif %}
+                            {% if AD %}
+                            <metric>{{ AD }}</metric>
+                            {% endif %}
+                        </interface-next-hop>
+                    </fwd-list>
+                </ip-route-interface-forwarding-list>
+            </route>
+        </ip>
+    </native>
+</config>
+```
+
+---
+
+### Pattern 6: RESTCONF Model-Driven JSON Payloads (OSPF / ROAS)
+
+When deploying changes via RESTCONF HTTP `PATCH` requests, Jinja2 renders valid RFC 8040 YANG JSON. Templates use loop-control logic (`{% if not loop.last %},{% endif %}`) to ensure strict JSON syntax compliance across dynamic lists:
+
+#### A. OSPF Dynamic Routing Process (`templates/ospf.j2`)
+```jinja2
+{
+  "Cisco-IOS-XE-native:router": {
+    "Cisco-IOS-XE-ospf:ospf": [
+      {
+        "id": {{ process_id }},
+        "router-id": "{{ router_id }}",
+        "network": [
+        {% for n in network_list %}
+          {
+            "ip": "{{ n.subnet }}",
+            "mask": "{{ n.wildcard }}",
+            "area": {{ n.area }}
+          }{% if not loop.last %},{% endif %}
+        {% endfor %}
+        ]
+      }
+    ]
+  }
+}
+```
+
+#### B. Router-on-a-Stick Subinterface (`templates/roas.j2`)
+```jinja2
+{
+  "Cisco-IOS-XE-native:interface": {
+    "GigabitEthernet": [
+      {
+        "name": {{ new_int }},
+        "encapsulation": {
+          "dot1Q": {
+            "vlan-id": {{ router_vlan }}
+          }
+        },
+        "ip": {
+          "address": {
+            "primary": {
+              "address": "{{ ip }}",
+              "mask": "{{ mask }}"
+            }
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+> **Why this matters:** RESTCONF endpoints reject malformed payloads with HTTP 400 Bad Request if trailing commas exist in JSON arrays. Managing delimiters with `{% if not loop.last %},{% endif %}` ensures deterministic serialization across any number of advertised subnets.
+
+---
+
+### Summary of Template Strategies by Transport
+
+| Transport | Data Format | Template Strategy | Primary Modules |
+| :--- | :---: | :--- | :--- |
+| **CLI (Netmiko)** | Raw Text | Two-Phase Negation / Interface Defaulting | Access Ports, Syslog, SNMP, VLANs |
+| **NETCONF** | YANG XML | `nc:operation="remove"` / Multi-element lists | Static Routing, NAT/PAT, HSRP |
+| **RESTCONF** | YANG JSON | RFC 8040 Delimited JSON Payload | OSPF, Router-on-a-Stick (ROAS) |
 
 ## Automated Testing & CI/CD Validation
 
