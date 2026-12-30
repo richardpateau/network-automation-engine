@@ -52,7 +52,7 @@ def test_compliance_interface_already_compliant(
     mock_check_interface.return_value = (True, [])
 
     result, feature_status = compliance_interface(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -77,7 +77,7 @@ def test_compliance_interface_non_compliant_config_successful(
         "summary": "Interface Configuration Successful"
     }
     result, feature_status = compliance_interface(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -103,7 +103,7 @@ def test_compliance_interface_non_compliant_config_failed(
     }
     
     result, feature_status = compliance_interface(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -126,7 +126,7 @@ def test_compliance_interface_dry_run(
     mock_check_interface.return_value = (False, ["Mismatched Interface State"])
     mock_configure_interface.return_value = {}
     result, feature_status = compliance_interface(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.DRY_RUN.value
 
@@ -153,10 +153,10 @@ def test_compliance_interface_post_validation_successful(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "Interface Configuration Successful"
     }
-    mock_collect_device_state.return_value = {}
+    mock_collect_device_state.return_value = {"data": {}}
 
     result, feature_status = compliance_interface(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -186,10 +186,10 @@ def test_compliance_interface_post_validation_failed(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "Interface Configuration Successful"
     }
-    mock_collect_device_state.return_value = {}
+    mock_collect_device_state.return_value = {"data": {}}
 
     result, feature_status = compliance_interface(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -208,7 +208,7 @@ def test_compliance_interface_empty(
     ):
     
     result, feature_status = compliance_interface(
-            mock_sesh, mock_sesh.device_ip, {"interfaces": []}, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, {"interfaces": []}, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.SUCCESS.value
 

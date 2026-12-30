@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.builders import build_ntp
 from src.collectors.netconf.collector import collect_netconf_state
@@ -6,7 +7,7 @@ from src.compliance.services.ntp.check import check_ntp
 from src.remediation.services.ntp import configure_ntp
 from src.core.settings import DRY_RUN
 
-def compliance_ntp(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_ntp(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_ntp = context.get("ntp", {})
     act_ntp = build_ntp(device_state)
@@ -84,7 +85,9 @@ def compliance_ntp(sesh, device_ip, context, device_state, device_result, log, t
 
     if ntp_updated and not DRY_RUN:
         new_state = collect_netconf_state(sesh, log)
-        new_ntp = build_ntp(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "ntp"):
+            return device_result, OperationalStatus.ERROR.value
+        new_ntp = build_ntp(new_state["data"])
 
         ok, failures = check_ntp(exp_ntp, new_ntp)
 

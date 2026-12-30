@@ -59,7 +59,7 @@ def test_compliance_snooping_already_compliant(
     mock_check_snooping.return_value = (True, [])
 
     result, feature_status = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -93,7 +93,7 @@ def test_compliance_snooping_non_compliant_configuration_successful(
     }
 
     result, feature_status = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -132,7 +132,7 @@ def test_compliance_snooping_non_compliant_and_configuration_failed(
     }
 
     result, feature_status = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -172,7 +172,7 @@ def test_compliance_snooping_dry_run(
     mock_configure_snooping.return_value = {}
 
     result, feature_status = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.DRY_RUN.value
 
@@ -211,10 +211,10 @@ def test_compliance_snooping_post_validation_success(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "DHCP Snooping Successfully Configured",
     }
-    mock_collect_device_state.return_value = {}
+    mock_collect_device_state.return_value = {"data": {}}
 
     result, feature_status = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -259,10 +259,10 @@ def test_compliance_snooping_post_validation_failed(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "DHCP Snooping Successfully Configured",
     }
-    mock_collect_device_state.return_value = {}
+    mock_collect_device_state.return_value = {"data": {}}
 
     result, feature_status = compliance_snooping(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -291,7 +291,7 @@ def test_compliance_snooping_empty(mock_sesh, mock_device_result, mock_log):
         {"dhcp_snooping": {}},
         {},
         mock_device_result,
-        mock_log, mock_sesh.transport,
+        mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 

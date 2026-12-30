@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.collector import collect_netconf_state
 from src.collectors.cli.collector import collect_device_state
@@ -8,7 +9,7 @@ from src.remediation.services.cdp import configure_cdp_netmiko, configure_cdp_ne
 from src.core.settings import DRY_RUN
 
 
-def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_cdp = context.get("cdp", {})
 
@@ -115,10 +116,14 @@ def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, t
     if cdp_updated and not DRY_RUN:
         if transport == "NETCONF":
             new_state = collect_netconf_state(sesh, log)
-            new_cdp = build_cdp_netconf(new_state)
+            if not validate_recollection(new_state, validate_state, device_result, log, "cdp"):
+                return device_result, OperationalStatus.ERROR.value
+            new_cdp = build_cdp_netconf(new_state["data"])
         if transport == "NETMIKO":
             new_state = collect_device_state(sesh, log)
-            new_cdp = build_cdp_netmiko(new_state)
+            if not validate_recollection(new_state, validate_state, device_result, log, "cdp"):
+                return device_result, OperationalStatus.ERROR.value
+            new_cdp = build_cdp_netmiko(new_state["data"])
 
         if exp_cdp:
             ok, failures = check_cdp(exp_cdp, new_cdp, transport)

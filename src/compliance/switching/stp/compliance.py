@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.stp import configure_stp_global
@@ -6,7 +7,7 @@ from src.collectors.cli.builders import build_stp_global, build_stp_interfaces
 from src.remediation.switching.stp import configure_stp_interfaces
 from src.core.settings import DRY_RUN
 
-def compliance_stp_global(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_stp_global(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_stp = context.get("stp", {})
     act_stp = build_stp_global(device_state)
@@ -84,7 +85,9 @@ def compliance_stp_global(sesh, device_ip, context, device_state, device_result,
 
     if stp_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_stp = build_stp_global(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "stp_global"):
+            return device_result, OperationalStatus.ERROR.value
+        new_stp = build_stp_global(new_state["data"])
 
         ok, failures = check_stp_global(exp_stp, new_stp)
 
@@ -131,7 +134,7 @@ def compliance_stp_global(sesh, device_ip, context, device_state, device_result,
 
 
 def compliance_stp_interfaces(
-    sesh, device_ip, context, device_state, device_result, log, transport
+    sesh, device_ip, context, device_state, device_result, log, transport, validate_state
 ):
     feature_status = OperationalStatus.SUCCESS.value
     exp_stp_int = [
@@ -216,7 +219,9 @@ def compliance_stp_interfaces(
 
     if stp_int_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_stp = build_stp_interfaces(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "stp_interfaces"):
+            return device_result, OperationalStatus.ERROR.value
+        new_stp = build_stp_interfaces(new_state["data"])
 
         ok, failures = check_stp_interfaces(exp_stp_int, new_stp)
 

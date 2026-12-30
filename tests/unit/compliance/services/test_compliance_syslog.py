@@ -82,7 +82,7 @@ def test_compliance_syslog_already_compliant(
             {},
             mock_device_result,
             mock_log,
-            transport
+            transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -120,7 +120,7 @@ def test_compliance_syslog_non_compliant_config_successful(
             {},
             mock_device_result,
             mock_log,
-            transport
+            transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -160,7 +160,7 @@ def test_compliance_syslog_non_compliant_config_failed(
             {},
             mock_device_result,
             mock_log,
-            transport
+            transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -199,7 +199,7 @@ def test_compliance_syslog_dry_run(
             {},
             mock_device_result,
             mock_log,
-            transport
+            transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.DRY_RUN.value
 
@@ -239,7 +239,7 @@ def test_compliance_syslog_post_validation_successful(
             "status": OperationalStatus.SUCCESS.value,
             "summary": "Syslog Configuration Successfully Configured",
         }
-        mock_collect_syslog_state.return_value = {}
+        mock_collect_syslog_state.return_value = {"data": {}}
 
         result, feature_status = compliance_syslog(
             mock_sesh,
@@ -248,7 +248,7 @@ def test_compliance_syslog_post_validation_successful(
             {},
             mock_device_result,
             mock_log,
-            transport
+            transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -296,7 +296,7 @@ def test_compliance_syslog_post_validation_failed(
             "status": OperationalStatus.SUCCESS.value,
             "summary": "Syslog Configuration Successfully Configured",
         }
-        mock_collect_syslog_state.return_value = {}
+        mock_collect_syslog_state.return_value = {"data": {}}
 
         result, feature_status = compliance_syslog(
             mock_sesh,
@@ -305,7 +305,7 @@ def test_compliance_syslog_post_validation_failed(
             {},
             mock_device_result,
             mock_log,
-            transport
+            transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -331,7 +331,7 @@ def test_compliance_syslog_empty(transport, mock_sesh, mock_device_result, mock_
     mock_sesh.transport = transport
 
     result, feature_status = compliance_syslog(
-        mock_sesh, mock_sesh.device_ip, {"syslog": {}}, {}, mock_device_result, mock_log, transport
+        mock_sesh, mock_sesh.device_ip, {"syslog": {}}, {}, mock_device_result, mock_log, transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 

@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.collector import collect_netconf_state
 from src.remediation.routing.static_routing import configure_static, delete_extra_static
@@ -5,7 +6,7 @@ from src.collectors.netconf.builders import build_static
 from src.compliance.routing.static_routes.check import check_static, check_extra_static
 from src.core.settings import DRY_RUN
 import json
-def compliance_static(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_static(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_static = context.get("static_routes", [])
     act_static = build_static(device_state)
@@ -113,7 +114,9 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
 
     if static_updated and not DRY_RUN:
         new_state = collect_netconf_state(sesh, log)
-        new_static = build_static(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "static"):
+            return device_result, OperationalStatus.ERROR.value
+        new_static = build_static(new_state["data"])
         extra_ok, extra_failures = check_extra_static(exp_static, act_static)
         if not extra_ok:
             log.error(

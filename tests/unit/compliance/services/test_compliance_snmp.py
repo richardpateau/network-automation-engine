@@ -79,7 +79,7 @@ def test_compliance_snmp_already_compliant(
         mock_check_snmp.return_value = (True, [])
 
         result, feature_status = compliance_snmp(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -106,7 +106,7 @@ def test_compliance_snmp_non_compliant_config_successful(
             "summary": "SNMP Successfully Configured"
         }
         result, feature_status = compliance_snmp(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -133,7 +133,7 @@ def test_compliance_snmp_non_compliant_config_failed(
             "summary": "Failed To Configure SNMP"
         }
         result, feature_status = compliance_snmp(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -160,7 +160,7 @@ def test_compliance_snmp_dry_run(
         mock_configure_snmp.return_value = {}
 
         result, feature_status = compliance_snmp(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.DRY_RUN.value
 
@@ -189,10 +189,10 @@ def test_compliance_snmp_post_validation_successful(
             "status": OperationalStatus.SUCCESS.value,
             "summary": "SNMP Successfully Configured"
         }
-        mock_collect_snmp_state.return_value = {}
+        mock_collect_snmp_state.return_value = {"data": {}}
 
         result, feature_status = compliance_snmp(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -224,10 +224,10 @@ def test_compliance_snmp_post_validation_failed(
             "status": OperationalStatus.SUCCESS.value,
             "summary": "SNMP Successfully Configured"
         }
-        mock_collect_snmp_state.return_value = {}
+        mock_collect_snmp_state.return_value = {"data": {}}
 
         result, feature_status = compliance_snmp(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, transport, validate_state=MagicMock(return_value=(True, []))
         )
         assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -248,7 +248,7 @@ def test_compliance_snmp_empty(
 ):
     mock_sesh.transport = transport
     result, feature_status = compliance_snmp(
-        mock_sesh, mock_sesh.device_ip, {"snmp": {}}, {}, mock_device_result, mock_log, transport
+        mock_sesh, mock_sesh.device_ip, {"snmp": {}}, {}, mock_device_result, mock_log, transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 

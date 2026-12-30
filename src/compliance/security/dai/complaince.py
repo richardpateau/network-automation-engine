@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.builders import build_dai
 from src.collectors.cli.collector import collect_device_state
@@ -6,7 +7,7 @@ from src.remediation.security.dai import configure_dai
 from src.core.settings import DRY_RUN
 
 
-def compliance_dai(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_dai(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_dai = context.get("dai", {})
     act_dai = build_dai(device_state)
@@ -97,7 +98,9 @@ def compliance_dai(sesh, device_ip, context, device_state, device_result, log, t
 
     if dai_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_dai = build_dai(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "dai"):
+            return device_result, OperationalStatus.ERROR.value
+        new_dai = build_dai(new_state["data"])
 
         if exp_dai:
             ok, failures = check_dai(exp_dai, new_dai)
