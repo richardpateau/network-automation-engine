@@ -113,7 +113,7 @@ def compliance_syslog(sesh, device_ip, context, device_state, device_result, log
             new_state = collect_netconf_state(sesh, log)
             new_syslog = build_syslog_netconf(new_state)
         elif transport == "NETMIKO":
-            new_state = collect_device_state(sesh)
+            new_state = collect_device_state(sesh, log)
             new_syslog = build_syslog_netmiko(new_state)
 
         ok, failures = check_syslog(exp_syslog, new_syslog, transport)

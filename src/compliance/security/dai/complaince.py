@@ -96,7 +96,7 @@ def compliance_dai(sesh, device_ip, context, device_state, device_result, log, t
                     )
 
     if dai_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_dai = build_dai(new_state)
 
         if exp_dai:

@@ -92,9 +92,7 @@ def main_process(task):
             transport = device.get("transport", "NETMIKO")
             device_result["connection"]["transport"] = transport
             if transport == "NETMIKO":
-                device_state = collect_device_state(
-                        session
-                    )
+                device_state = collect_device_state(session, adapter)
             elif transport == "NETCONF":
                 device_state = collect_netconf_state(
                         session, adapter

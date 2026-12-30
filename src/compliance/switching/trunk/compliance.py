@@ -80,7 +80,7 @@ def compliance_trunk(sesh, device_ip, context, device_state, device_result, log,
                     )
 
     if trunk_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_trunk = build_trunk(new_state)
 
         for trunk_data in exp_trunk:

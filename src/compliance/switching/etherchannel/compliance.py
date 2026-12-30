@@ -89,7 +89,7 @@ def compliance_etherchannel(sesh, device_ip, context, device_state, device_resul
                         )
 
     if ether_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_ether = build_etherchannel(new_state)
 
         if exp_ether:

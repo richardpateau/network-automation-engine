@@ -117,7 +117,7 @@ def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, t
             new_state = collect_netconf_state(sesh, log)
             new_cdp = build_cdp_netconf(new_state)
         if transport == "NETMIKO":
-            new_state = collect_device_state(sesh)
+            new_state = collect_device_state(sesh, log)
             new_cdp = build_cdp_netmiko(new_state)
 
         if exp_cdp:

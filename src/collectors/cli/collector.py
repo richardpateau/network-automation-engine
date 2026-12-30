@@ -1,4 +1,4 @@
-from src.core.enums import CollectoionStatus
+from src.core.enums import CollectionStatus
 from src.utils.helpers import collect_commands 
 
 def collect_device_state(conn, log):

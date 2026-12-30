@@ -90,7 +90,7 @@ def compliance_snooping(sesh, device_ip, context, device_state, device_result, l
                     )
 
     if snooping_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_snooping = build_snooping(new_state)
 
         if exp_snooping:
