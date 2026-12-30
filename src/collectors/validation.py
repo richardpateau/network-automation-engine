@@ -45,16 +45,3 @@ def validate_collection(device_state, feature_config, transport):
 				)
 
 	return len(failures) == 0, failures
-
-
-def validate_recollection(state, validate_state, device_result, log, feature):
-    """Record why a configuration change could not be verified."""
-    valid, failures = validate_state(state)
-    if not valid:
-        message = (
-            f"[POST-VALIDATION] Unable to verify {feature} remediation "
-            f"due to collection failure | Reason: {failures}"
-        )
-        log.warning(message)
-        device_result["critical_issues"].append(message)
-    return valid

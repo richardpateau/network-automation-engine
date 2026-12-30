@@ -1,4 +1,3 @@
-from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.interface import configure_interface
@@ -88,8 +87,18 @@ def compliance_interface(sesh, device_ip, context, device_state, device_result, 
 
     if interfaces_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        if not validate_recollection(new_state, validate_state, device_result, log, "interface"):
-            return device_result, OperationalStatus.ERROR.value
+        valid, failures = validate_state(new_state)
+        if not valid:
+            log.warning(
+                f"[POST-VALIDATION] Unable to verify interface remediation due to collection failure"
+                f" | Reason: {failures}"
+            )
+            device_result["critical_issues"].append(
+                f"[POST-VALIDATION] Unable to verify interface remediation due to collection failure"
+                f" | Reason: {failures}"
+            )
+            feature_status = OperationalStatus.ERROR.value
+            return device_result, feature_status
         new_interface = build_interface(new_state["data"])
 
         for int_data in exp_interfaces:

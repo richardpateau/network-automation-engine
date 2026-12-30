@@ -1,4 +1,3 @@
-from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.access import configure_access
@@ -81,8 +80,18 @@ def compliance_access(sesh, device_ip, context, device_state, device_result, log
 
     if access_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        if not validate_recollection(new_state, validate_state, device_result, log, "access"):
-            return device_result, OperationalStatus.ERROR.value
+        valid, failures = validate_state(new_state)
+        if not valid:
+            log.warning(
+                f"[POST-VALIDATION] Unable to verify access remediation due to collection failure"
+                f" | Reason: {failures}"
+            )
+            device_result["critical_issues"].append(
+                f"[POST-VALIDATION] Unable to verify access remediation due to collection failure"
+                f" | Reason: {failures}"
+            )
+            feature_status = OperationalStatus.ERROR.value
+            return device_result, feature_status
         new_access = build_access(new_state["data"])
 
         for access_data in exp_access:
