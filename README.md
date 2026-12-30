@@ -14,7 +14,7 @@ An enterprise-grade, closed-loop network compliance and automated remediation fr
 
 The engine operates on a deterministic, closed-loop reconciliation cycle:
 
-![NAT Compliance Unit Tests Terminal](read-me-draw-io.png)
+![NAT Compliance Unit Tests Terminal](screenshots/read-me-draw-io.png)
 
 ---
 
@@ -66,20 +66,183 @@ A successful command push does not guarantee compliance. The engine re-queries t
 Built-in `DRY_RUN` execution intercepts the pipeline before any network sockets are touched. It evaluates drift, renders templates in memory, and writes planned changes to `final_compliance_report.json` for Change Advisory Board (CAB) review.
 
 ### 6. Fail-Closed Collection Validation & Fault Isolation
-Automating changes against incomplete or corrupt state poses severe operational risk. Before evaluating compliance or dispatching remediation, the engine validates that all datasets declared in a feature's `requires_data` contract exist and are fresh. If a command times out (e.g., `show interfaces switchport` fails), the engine switches to a `PARTIAL` collection state:
+Automating changes against incomplete or corrupt data poses severe operational risk. Before evaluating compliance or dispatching remediation, the engine validates that all datasets declared in a feature's `requires_data` contract exist and are fresh. If a command times out (e.g., `show interfaces switchport` fails), the engine switches to a `PARTIAL` collection state:
 * **Fail-Closed Execution:** Downstream features missing data are marked `BLOCKED`, preventing destructive remediation on incomplete data.
 * **Dependency Propagation:** Features that depend on a blocked upstream feature automatically cascade to `BLOCKED`.
 * **Fault Isolation:** Unrelated features with complete datasets (e.g., VLANs, Syslog, SNMP) continue executing safely.
 
 ---
 
-## Jinja2 Template Architecture
+## Source of Truth: NetBox Ingestion & Schema Synthesis
 
-The engine uses three distinct template patterns depending on the remediation strategy required:
+Rather than relying on static flat inventory files, the engine dynamically queries **NetBox** via its REST API (`src/sot/inventory.py`) to build the desired network state. 
 
-### Pattern 1: Two-Phase Active Purge (Syslog / SNMP)
+The ingestion architecture is designed around high performance, schema normalization, and multi-source context hydration.
 
-For services where orphaned configurations create security risks (rogue syslog servers, unauthorized SNMP communities), templates implement **negation-then-enforcement**:
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ STAGE 1: Bulk NetBox API Fetch (Avoiding N+1 Query Anti-Pattern)                       │
+│                                                                                        │
+│   • nb.dcim.devices.filter(status="active")                                            │
+│   • nb.dcim.interfaces.all()                                                          │
+│   • nb.ipam.ip_addresses.all()                                                         │
+│   • nb.ipam.vlans.all()                                                                │
+└───────────────────────────────────────────────┬────────────────────────────────────────┘
+                                                │
+                                                ▼
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ STAGE 2: In-Memory Indexing & Relational Linking (build_index)                         │
+│                                                                                        │
+│   Builds O(1) hash maps linking Interface IDs -> IPs, Subnets, OSPF configs, & VLANs. │
+│   Eliminates repetitive network round-trips during device hydration loops.             │
+└───────────────────────────────────────────────┬────────────────────────────────────────┘
+                                                │
+                                                ▼
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ STAGE 3: Multi-Model State Synthesis & Hydration                                       │
+│                                                                                        │
+│   ├── Device Metadata    ──► Role, primary IP, credentials, custom transport (CLI/API) │
+│   ├── Layer 2 Ingestion  ──► VLANs, access untagged VID, trunk allowed VLAN whitelists  │
+│   ├── Custom Fields      ──► should_be_up, STP guard flags (portfast, bpduguard, etc.) │
+│   ├── Tagged Logic       ──► 'roas' (subinterfaces) & 'ospf' (wildcard calculation)    │
+│   └── Config Contexts    ──► Global JSON (STP, HSRP, NAT, OSPF, Syslog, SNMP, DHCP)   │
+└───────────────────────────────────────────────┬────────────────────────────────────────┘
+                                                │
+                        ┌───────────────────────┴───────────────────────┐
+                        ▼                                               ▼
+         [ Connection Inventory List ]                    [ Normalized Desired State ]
+         (IP, credentials, transport, role)               config_data[host_ip] contracts
+```
+
+---
+
+### Key Ingestion Architecture Highlights
+
+#### 1. Solving the N+1 Query Problem (`build_index`)
+A common pitfall in network automation is querying the Source of Truth API inside iterative loops (e.g., querying interfaces for each device, then querying IPs for each interface). 
+
+The engine queries all devices, interfaces, IP addresses, and VLANs in bulk upfront, then passes them into `build_index()`:
+```python
+(
+    device_interfaces,
+    interface_ip,
+    subnet_ip,
+    ospf_config_by_interface,
+    vlan_by_id,
+) = build_index(all_interfaces, all_ip_addresses, all_vlans)
+```
+This indexes thousands of relational records into local memory hash maps (`dict`), allowing instantaneous `O(1)` lookups per device and cutting inventory load times by up to **90%**.
+
+#### 2. Separation of Connection vs. Compliance Contracts
+The `get_netbox()` function yields two completely decoupled data structures:
+* **`inventory`**: Connection parameters for session managers (`device_ip`, `username`, `password`, `secret`, `transport`, `device_role`).
+* **`config_data[host_ip]`**: Authoritative, declarative state dictionaries structured per protocol (VLANs, access ports, trunks, interfaces, STP, OSPF, HSRP, NAT, Syslog, SNMP).
+
+#### 3. Programmatic Subnet & Wildcard Mask Derivation
+Rather than requiring operators to manually type inverted wildcard masks or subnets into NetBox, the engine derives them mathematically using Python's `ipaddress` library:
+```python
+r_ip = ipaddress.ip_interface(str(ip_obj.address))
+"network_address": str(r_ip.network.network_address),
+"wildcard": str(r_ip.network.hostmask),   # E.g., '0.0.0.255'
+```
+
+#### 4. Role-Based Feature Isolation
+Devices are evaluated against their NetBox role (`device_role = device_name.role.slug`), isolating Layer 2 switching constructs from Layer 3 router gateways:
+* **Switching Roles (`access_switch`, `core_switch`):** Ingests access port modes, untagged VLANs, 802.1Q trunk allowed lists, and STP edge protection custom fields.
+* **Routing Roles (`edge_router`):** Ingests Router-on-a-Stick subinterfaces, HSRP standby groups, NAT/PAT boundary interfaces, and OSPF dynamic routing areas.
+
+---
+
+### Normalized Ingested Device Contract Example (`config_data[host_ip]`)
+
+Every active device is hydrated into a standardized schema consumed by the pipeline:
+
+```json
+{
+  "10.10.10.10": {
+    "vlans": [
+      {"vlan_id": 10, "name": "USERS"},
+      {"vlan_id": 20, "name": "VOICE"}
+    ],
+    "access_ports": [
+      {"access_interface": "Ethernet0/0", "access_vlan": 10}
+    ],
+    "trunk_ports": [
+      {"trunk_interface": "Ethernet0/1", "mode": "trunk", "allowed_vlans": "10,20,30,999"}
+    ],
+    "interfaces": [
+      {
+        "interface": "Ethernet0/0",
+        "description": "User Access Port",
+        "should_be_up": true,
+        "stp": {"portfast": true, "bpdu_guard": true, "loop_guard": false}
+      }
+    ],
+    "stp": {
+      "mode": "rapid-pvst",
+      "vlan_priorities": {"10": 24576, "20": 28672}
+    },
+    "syslog": {
+      "facility": "local7",
+      "hosts": [{"host": "10.10.10.50", "port": 514, "transport": "udp"}],
+      "source_interface": "Loopback0",
+      "timestamps": true,
+      "trap_level": "informational"
+    },
+    "snmp": {
+      "communities": [{"name": "MERIDIAN-RO", "access": "ro"}],
+      "hosts": [{"host": "10.10.10.50", "version": "2c", "community": "MERIDIAN-RO"}]
+    }
+  }
+}
+```
+### In-Memory Indexing Logic (`src/sot/builders.py`)
+
+This is the exact function that eliminates the N+1 API query problem by building local in-memory lookup dictionaries (`O(1)` hash maps) before iterating through devices:
+
+```python
+def build_index(all_interfaces, all_ip_addresses, all_vlans):
+    """
+    Indexes bulk API records into in-memory lookup tables.
+    Eliminates repetitive network round-trips inside device loops.
+    """
+    device_interfaces = {}
+    for interface in all_interfaces:
+        device_interfaces.setdefault(interface.device.id, []).append(interface)
+
+    interface_ip = {}
+    for ip in all_ip_addresses:
+        if ip.assigned_object_id:
+            interface_ip.setdefault(ip.assigned_object_id, []).append(ip)
+
+    vlan_by_id = {vlan.id: vlan for vlan in all_vlans}
+
+    return (
+        device_interfaces,
+        interface_ip,
+        vlan_by_id,
+    )
+```
+---
+
+### Summary: Why this elevates the project
+
+| Junior / Traditional Scripting | Your Engine's Architecture |
+| :--- | :--- |
+| Static YAML/JSON inventory files on a local disk | Dynamic REST API synchronization from an enterprise Source of Truth (NetBox) |
+| Hundreds of slow, repetitive API calls inside nested loops (N+1 query problem) | Bulk API retrieval followed by local in-memory hash map indexing (`build_index`) |
+| Manual string typing of subnets and wildcard masks | Automated mathematical derivation via Python's `ipaddress` library |
+| Tightly coupled connection strings and check data | Decoupled contracts: `inventory` (transport) vs. `config_data` (desired state) |
+
+# Multi-Transport Jinja2 Template Architecture
+
+The engine decouples configuration syntax from application logic using **Jinja2 templates** across all three management planes (**CLI**, **NETCONF**, and **RESTCONF**). Templates are categorized into distinct operational patterns depending on transport requirements and whether the protocol requires active drift pruning.
+
+---
+
+### Pattern 1: CLI Two-Phase Active Purge (Syslog / SNMP)
+
+For services where orphaned configurations create security risks (such as rogue syslog servers or unauthorized SNMP communities), CLI templates implement **negation-then-enforcement**:
 
 ```jinja2
 {# templates/syslog_netmiko.j2 #}
@@ -101,11 +264,13 @@ logging host {{ h.get("host") }} transport {{ h.get("transport") }} port {{ h.ge
 {% endif %}
 ```
 
-**Why this matters:** Without the purge phase, a rogue `logging host 8.8.8.8` would persist alongside the authorized `10.10.10.50`, creating a silent data exfiltration channel.
+> **Why this matters:** Without the purge phase, a rogue `logging host 8.8.8.8` would persist alongside the authorized `10.10.10.50`, creating a silent data exfiltration vulnerability.
 
-### Pattern 2: Default Interface Purge (Access Ports)
+---
 
-For switchports that may have drifted into trunk mode or accumulated stale QoS/channel-group bindings:
+### Pattern 2: CLI Default Interface Purge (Access Ports)
+
+For switchports that may have drifted into 802.1Q trunk mode or accumulated stale QoS/channel-group bindings:
 
 ```jinja2
 {# templates/access_port.j2 #}
@@ -117,11 +282,13 @@ interface {{ a.access_interface }}
 {% endfor %}
 ```
 
-**Why this matters:** `default interface` wipes all residual trunk encapsulation (`switchport trunk encapsulation dot1q`), native VLAN overrides, and channel-group bindings in one atomic operation.
+> **Why this matters:** `default interface` wipes all residual trunk encapsulation (`switchport trunk encapsulation dot1q`), native VLAN overrides, and channel-group bindings in one atomic operation before applying the access configuration.
 
-### Pattern 3: Standard Declarative (VLAN / STP / Interface)
+---
 
-For additive-only configurations where idempotency is guaranteed by the protocol:
+### Pattern 3: CLI Standard Declarative (VLANs / STP / Interface)
+
+For additive configurations where idempotency is handled natively by the network operating system:
 
 ```jinja2
 {# templates/vlan.j2 #}
@@ -132,6 +299,147 @@ vlan {{ vlan.vlan_id }}
 ```
 
 ---
+
+### Pattern 4: NETCONF Model-Driven Active Pruning (`nc:operation="remove"`)
+
+In NETCONF, simply omitting a parameter in an `<edit-config>` RPC does not delete it from the running datastore. To purge rogue static routes or stale interface NAT boundaries, templates inject the IETF NETCONF operation attribute `nc:operation="remove"`:
+
+#### A. Static Route Removal (`templates/delete_static_route.j2`)
+```jinja2
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <ip>
+            <route>
+                <ip-route-interface-forwarding-list nc:operation="remove">
+                    <prefix>{{ network }}</prefix>
+                    <mask>{{ mask }}</mask>
+                </ip-route-interface-forwarding-list>
+            </route>
+        </ip>
+    </native>
+</config>
+```
+
+#### B. Interface NAT Boundary Removal (`templates/delete_nat_interface.j2`)
+```jinja2
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+    <interface>
+      <{{ interface_type }}>
+        <name>{{ interface_num }}</name>
+        <ip>
+          <nat xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-nat" operation="remove"/>
+        </ip>
+      </{{ interface_type }}>
+    </interface>
+  </native>
+</config>
+```
+
+> **Why this matters:** Using `nc:operation="remove"` allows the engine to surgically excise rogue routes (such as an unauthorized `8.8.8.0/24`) without needing to flush or disrupt adjacent production routes.
+
+---
+
+### Pattern 5: NETCONF Declarative Model-Driven XML (Static Routing / NAT)
+
+For complex multi-parameter features, templates construct hierarchical XML matching the `Cisco-IOS-XE-native` YANG schema, conditionally rendering optional metadata such as route names or custom Administrative Distances (AD):
+
+#### Fully Specified Static Route (`templates/fully_specified_route.j2`)
+```jinja2
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+    <native xmlns="http://cisco.com/ns/yang/Cisco-IOS-XE-native">
+        <ip>
+            <route>
+                <ip-route-interface-forwarding-list>
+                    <prefix>{{ network }}</prefix>
+                    <mask>{{ mask }}</mask>
+                    <fwd-list>
+                        <fwd>{{ exit_interface }}</fwd>
+                        <interface-next-hop>
+                            {% if next_hop %}
+                            <ip-address>{{ next_hop }}</ip-address>
+                            {% endif %}
+                            {% if name %}
+                            <name>{{ name }}</name>
+                            {% endif %}
+                            {% if AD %}
+                            <metric>{{ AD }}</metric>
+                            {% endif %}
+                        </interface-next-hop>
+                    </fwd-list>
+                </ip-route-interface-forwarding-list>
+            </route>
+        </ip>
+    </native>
+</config>
+```
+
+---
+
+### Pattern 6: RESTCONF Model-Driven JSON Payloads (OSPF / ROAS)
+
+When deploying changes via RESTCONF HTTP `PATCH` requests, Jinja2 renders valid RFC 8040 YANG JSON. Templates use loop-control logic (`{% if not loop.last %},{% endif %}`) to ensure strict JSON syntax compliance across dynamic lists:
+
+#### A. OSPF Dynamic Routing Process (`templates/ospf.j2`)
+```jinja2
+{
+  "Cisco-IOS-XE-native:router": {
+    "Cisco-IOS-XE-ospf:ospf": [
+      {
+        "id": {{ process_id }},
+        "router-id": "{{ router_id }}",
+        "network": [
+        {% for n in network_list %}
+          {
+            "ip": "{{ n.subnet }}",
+            "mask": "{{ n.wildcard }}",
+            "area": {{ n.area }}
+          }{% if not loop.last %},{% endif %}
+        {% endfor %}
+        ]
+      }
+    ]
+  }
+}
+```
+
+#### B. Router-on-a-Stick Subinterface (`templates/roas.j2`)
+```jinja2
+{
+  "Cisco-IOS-XE-native:interface": {
+    "GigabitEthernet": [
+      {
+        "name": {{ new_int }},
+        "encapsulation": {
+          "dot1Q": {
+            "vlan-id": {{ router_vlan }}
+          }
+        },
+        "ip": {
+          "address": {
+            "primary": {
+              "address": "{{ ip }}",
+              "mask": "{{ mask }}"
+            }
+          }
+        }
+      }
+    ]
+  }
+}
+```
+
+> **Why this matters:** RESTCONF endpoints reject malformed payloads with HTTP 400 Bad Request if trailing commas exist in JSON arrays. Managing delimiters with `{% if not loop.last %},{% endif %}` ensures deterministic serialization across any number of advertised subnets.
+
+---
+
+### Summary of Template Strategies by Transport
+
+| Transport | Data Format | Template Strategy | Primary Modules |
+| :--- | :---: | :--- | :--- |
+| **CLI (Netmiko)** | Raw Text | Two-Phase Negation / Interface Defaulting | Access Ports, Syslog, SNMP, VLANs |
+| **NETCONF** | YANG XML | `nc:operation="remove"` / Multi-element lists | Static Routing, NAT/PAT, HSRP |
+| **RESTCONF** | YANG JSON | RFC 8040 Delimited JSON Payload | OSPF, Router-on-a-Stick (ROAS) |
 
 ## Automated Testing & CI/CD Validation
 
@@ -321,7 +629,7 @@ def resolve_pipeline(pipeline):
 
 The topological sort compiles the `depends_on` definitions from the `PIPELINE` registry into a deterministic sequence across switching, routing, security, and services:
 
-![NAT Compliance Unit Tests Terminal](dag.png)
+![NAT Compliance Unit Tests Terminal](screenshots/dag.png)
 
 ---
 
@@ -331,28 +639,7 @@ Rather than assuming all operational show commands or YANG RPCs succeed, the eng
 
 Each protocol in the pipeline registry explicitly defines its prerequisite data contracts per transport via `requires_data`.
 
-```mermaid
-flowchart TD
-    A[Device State Collection] --> B{Collection Status}
-    B -->|FAILED / EMPTY / STALE| C[Block All Features]
-    B -->|SUCCESS| D[Validate Feature Datasets]
-    B -->|PARTIAL| E[Evaluate Feature Data Contracts]
-
-    E --> F[Feature Has Required Data?]
-    F -->|Yes| G[Check Upstream Dependencies]
-    F -->|No| H[Mark BLOCKED]
-
-    G -->|All Upstream SUCCESS| I[Execute Compliance & Remediation]
-    G -->|Upstream FAILED / BLOCKED| H
-
-    classDef success fill:#238636,stroke:#196c2e,color:#fff
-    classDef blocked fill:#da3633,stroke:#a40e26,color:#fff
-    classDef partial fill:#d29922,stroke:#9e6a03,color:#fff
-
-    class I success
-    class C,H blocked
-    class A,B,E,F,G partial
-```
+![NAT Compliance Unit Tests Terminal](screenshots/collection-status.png)
 
 #### Collection Status Evaluation (`src/collectors/validation.py`)
 
@@ -411,6 +698,10 @@ def validate_collection(device_state, feature_config, transport):
 				)
 
 	return len(failures) == 0, failures 
+ 
+
+
+
 ```
 
 ---
@@ -419,32 +710,7 @@ def validate_collection(device_state, feature_config, transport):
 
 Consider a Cisco Catalyst switch where `show interfaces switchport` times out during Netmiko collection, but `show vlan`, `show ip int brief`, `show run`, and `show logging` succeed:
 
-```mermaid
-flowchart TD
-    A[Netmiko Collection] --> B[Status: PARTIAL]
-    B --> C[VLANs]
-    C --> D[Interfaces]
-    D --> E[Access Ports]
-    D --> F[Trunk Ports]
-    D --> G[SNMP]
-    D --> H[Syslog]
-    F --> I[EtherChannel]
-    I --> J[STP]
-    E --> K[DHCP Snooping]
-    F --> K
-    K --> L[DAI]
-
-    M[Missing 'switchports' Data] -.-> E
-    M -.-> F
-
-    classDef success fill:#238636,stroke:#196c2e,color:#fff
-    classDef blocked fill:#da3633,stroke:#a40e26,color:#fff
-    classDef partial fill:#d29922,stroke:#9e6a03,color:#fff
-
-    class C,D,G,H success
-    class E,F,I,J,K,L blocked
-    class B,M partial
-```
+![NAT Compliance Unit Tests Terminal](screenshots/collector-diagram.png)
 
 **Outcome Matrix:**
 

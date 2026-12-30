@@ -53,8 +53,7 @@ def compliance_vlans(sesh, device_ip, context, device_state, device_result, log,
             }
         )
         if DRY_RUN:
-            if feature_status == OperationalStatus.SUCCESS.value:
-                feature_status = OperationalStatus.DRY_RUN.value
+            feature_status = OperationalStatus.DRY_RUN.value
             device_result["actions_taken"].append(
                     f"[DRY_RUN] Would Configure VLANs | VLAN: {vlan_id} | Name: {vlan_name}"
                 )
@@ -75,17 +74,18 @@ def compliance_vlans(sesh, device_ip, context, device_state, device_result, log,
     if vlan_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
         valid, failures = validate_state(new_state)
-        if not valid:
+        if not valid: 
             log.warning(
-                f"[POST-VALIDATION] Unable to verify VLAN remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
+                    f"[POST-VALIDATION] Unable to verify VLAN remediation due to collection failure"
+                    f" | Reason: {failures}"
+                )
             device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify VLAN remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
+                    f"[POST-VALIDATION] Unable to verify VLAN remediation due to collection failure"
+                    f" | Reason: {failures}"
+                )
             feature_status = OperationalStatus.ERROR.value
             return device_result, feature_status
+
         new_vlan = build_vlan(new_state["data"])
         for vlan_data in exp_vlans:
             vlan_name = vlan_data.get("name", "")

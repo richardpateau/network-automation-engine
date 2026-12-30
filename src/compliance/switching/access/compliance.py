@@ -92,6 +92,7 @@ def compliance_access(sesh, device_ip, context, device_state, device_result, log
             )
             feature_status = OperationalStatus.ERROR.value
             return device_result, feature_status
+
         new_access = build_access(new_state["data"])
 
         for access_data in exp_access:
