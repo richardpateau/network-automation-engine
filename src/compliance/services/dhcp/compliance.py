@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.builders import build_dhcp
 from src.collectors.netconf.collector import collect_netconf_state
@@ -6,7 +7,7 @@ from src.remediation.services.dhcp import configure_dhcp
 from src.core.settings import DRY_RUN
 
 
-def compliance_dhcp(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_dhcp(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_dhcp = context.get("dhcp", {})
     act_dhcp = build_dhcp(device_state)
@@ -113,7 +114,9 @@ def compliance_dhcp(sesh, device_ip, context, device_state, device_result, log, 
 
     if dhcp_updated and not DRY_RUN:
         new_state = collect_netconf_state(sesh, log)
-        new_dhcp = build_dhcp(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "dhcp"):
+            return device_result, OperationalStatus.ERROR.value
+        new_dhcp = build_dhcp(new_state["data"])
 
         ok, failures = check_dhcp(exp_dhcp, new_dhcp)
 

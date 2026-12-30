@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.collector import collect_netconf_state
 from src.remediation.routing.hsrp import configure_hsrp
@@ -5,7 +6,7 @@ from src.collectors.netconf.builders import build_hsrp
 from src.compliance.routing.hsrp.check import check_hsrp, check_extra_hsrp
 from src.core.settings import DRY_RUN
 
-def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_hsrp = context.get("hsrp", [])
     act_hsrp = build_hsrp(device_state)
@@ -115,7 +116,9 @@ def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, 
 
     if hsrp_updated and not DRY_RUN:
         new_state = collect_netconf_state(sesh, log)
-        new_hsrp = build_hsrp(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "hsrp"):
+            return device_result, OperationalStatus.ERROR.value
+        new_hsrp = build_hsrp(new_state["data"])
 
         extra_ok, extra_failures = check_extra_hsrp(exp_hsrp, act_hsrp)
         if not extra_ok:

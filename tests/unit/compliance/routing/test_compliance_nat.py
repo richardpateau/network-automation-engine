@@ -79,7 +79,7 @@ def test_compliance_nat_already_compliant(
     mock_check_nat.return_value = (True, [])
 
     result, feature_status = compliance_nat(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -113,7 +113,7 @@ def test_compliance_nat_non_compliant_config_successful(
     }
 
     result, feature_status = compliance_nat(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -152,7 +152,7 @@ def test_compliance_nat_config_failed(
     }
 
     result, feature_status = compliance_nat(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -188,7 +188,7 @@ def test_compliance_nat_dry_run(
     mock_configure_nat.return_value = {}
 
     result, feature_status = compliance_nat(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.DRY_RUN.value
 
@@ -226,10 +226,10 @@ def test_compliance_nat_post_validation_successful(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "(NAT STATIC) Static Mapping Configuration Successful",
     }
-    mock_collect_netconf_state.return_value = {}
+    mock_collect_netconf_state.return_value = {"data": {}}
 
     result, feature_status = compliance_nat(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -273,10 +273,10 @@ def test_compliance_nat_post_validation_failed(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "(NAT STATIC) Static Mapping Configuration Successful",
     }
-    mock_collect_netconf_state.return_value = {}
+    mock_collect_netconf_state.return_value = {"data": {}}
 
     result, feature_status = compliance_nat(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -302,7 +302,7 @@ def test_compliance_nat_post_validation_failed(
 @patch("src.compliance.routing.nat.compliance.DRY_RUN", False)
 def test_compliance_nat_empty(mock_sesh, mock_device_result, mock_log, mock_transport):
     result, feature_status = compliance_nat(
-        mock_sesh, "192.168.1.1", {"nat": {}}, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", {"nat": {}}, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 

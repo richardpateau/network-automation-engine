@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.collector import collect_netconf_state
 from src.collectors.netconf.builders import build_nat
@@ -5,7 +6,7 @@ from src.remediation.routing.nat import configure_nat
 from src.compliance.routing.nat.check import check_nat
 from src.core.settings import DRY_RUN
 
-def compliance_nat(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_nat(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_nat = context.get("nat", {})
     act_nat = build_nat(device_state)
@@ -114,7 +115,9 @@ def compliance_nat(sesh, device_ip, context, device_state, device_result, log, t
 
     if nat_updated and not DRY_RUN:
         new_state = collect_netconf_state(sesh, log)
-        new_nat = build_nat(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "nat"):
+            return device_result, OperationalStatus.ERROR.value
+        new_nat = build_nat(new_state["data"])
 
         ok, failures = check_nat(exp_nat, new_nat)
 

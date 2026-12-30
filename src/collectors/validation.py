@@ -1,3 +1,6 @@
+from src.core.enums import CollectionStatus
+
+
 def validate_collection(device_state, feature_config, transport):
 	failures = []
 	collection_state = device_state.get("collection_status")
@@ -26,7 +29,7 @@ def validate_collection(device_state, feature_config, transport):
 		return False, failures
 
 	data = device_state.get("data") or {}
- 	protocol_name = feature_config.get("context_key")
+	protocol_name = feature_config.get("context_key")
 	required_data = feature_config.get("requires_data", {}).get(transport) or []
 	if not required_data:
 		failures.append(
@@ -41,7 +44,17 @@ def validate_collection(device_state, feature_config, transport):
 					f"[COLLECTION ERROR] | Missing {collected_data}"
 				)
 
-	return len(failures) == 0, failures 
- 
+	return len(failures) == 0, failures
 
 
+def validate_recollection(state, validate_state, device_result, log, feature):
+    """Record why a configuration change could not be verified."""
+    valid, failures = validate_state(state)
+    if not valid:
+        message = (
+            f"[POST-VALIDATION] Unable to verify {feature} remediation "
+            f"due to collection failure | Reason: {failures}"
+        )
+        log.warning(message)
+        device_result["critical_issues"].append(message)
+    return valid

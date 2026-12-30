@@ -54,7 +54,7 @@ def test_compliance_port_security_already_compliant(
 
 	result, feature_status = compliance_port_security(
 			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, 
-			mock_log, mock_sesh.transport
+			mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
 		)
 	assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -80,7 +80,7 @@ def test_compliance_port_security_non_compliant_config_successful(
 	}
 
 	result, feature_status = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
 		)
 	assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -106,7 +106,7 @@ def test_compliance_port_security_config_failed(
 	}
 
 	result, feature_status = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
 		)
 	assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -130,7 +130,7 @@ def test_compliance_port_security_dry_run(
 	mock_configure_port_security.return_value = {}
 
 	result, feature_status = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
 		)
 	assert feature_status == OperationalStatus.DRY_RUN.value
 
@@ -157,9 +157,9 @@ def test_compliance_port_security_post_validation_successful(
 		"status": OperationalStatus.SUCCESS.value,
 		"summary": "Port Security Successfully Configured"
 	}
-	mock_collect_device_state.return_value = {}
+	mock_collect_device_state.return_value = {"data": {}}
 	result, feature_status = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
 		)
 	assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -189,9 +189,9 @@ def test_compliance_port_security_post_validation_failed(
 		"status": OperationalStatus.SUCCESS.value,
 		"summary": "Port Security Successfully Configured"
 	}
-	mock_collect_device_state.return_value = {}
+	mock_collect_device_state.return_value = {"data": {}}
 	result, feature_status = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+			mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
 		)
 	assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -209,7 +209,7 @@ def test_compliance_port_security_empty(
 	):
 
 	result, feature_status = compliance_port_security(
-			mock_sesh, mock_sesh.device_ip, {"port_security": {}}, {}, mock_device_result, mock_log, mock_sesh.transport
+			mock_sesh, mock_sesh.device_ip, {"port_security": {}}, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
 		)
 	assert feature_status == OperationalStatus.SUCCESS.value
 

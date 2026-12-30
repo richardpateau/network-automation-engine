@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.utils.helpers import safe_int
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.builders import build_port_security
@@ -8,7 +9,7 @@ from src.core.settings import DRY_RUN
 
 
 def compliance_port_security(
-    sesh, device_ip, context, device_state, device_result, log, transport
+    sesh, device_ip, context, device_state, device_result, log, transport, validate_state
 ):
     feature_status = OperationalStatus.SUCCESS.value
     exp_ps = context.get("port_security", {})
@@ -99,7 +100,9 @@ def compliance_port_security(
 
     if ps_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_ps = build_port_security(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "port_security"):
+            return device_result, OperationalStatus.ERROR.value
+        new_ps = build_port_security(new_state["data"])
 
         if exp_ps:
             ok, failures = check_port_security(exp_ps, new_ps)

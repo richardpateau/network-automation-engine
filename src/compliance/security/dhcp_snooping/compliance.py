@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.builders import build_snooping
 from src.collectors.cli.collector import collect_device_state
@@ -6,7 +7,7 @@ from src.remediation.security.dhcp_snooping import configure_snooping
 from src.core.settings import DRY_RUN
 
 
-def compliance_snooping(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_snooping(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_snooping = context.get("dhcp_snooping", {})
     act_snooping = build_snooping(device_state)
@@ -91,7 +92,9 @@ def compliance_snooping(sesh, device_ip, context, device_state, device_result, l
 
     if snooping_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_snooping = build_snooping(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "snooping"):
+            return device_result, OperationalStatus.ERROR.value
+        new_snooping = build_snooping(new_state["data"])
 
         if exp_snooping:
             ok, failures = check_snooping(exp_snooping, new_snooping)
