@@ -83,7 +83,7 @@ def compliance_stp_global(sesh, device_ip, context, device_state, device_result,
                     )
 
     if stp_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_stp = build_stp_global(new_state)
 
         ok, failures = check_stp_global(exp_stp, new_stp)
@@ -215,7 +215,7 @@ def compliance_stp_interfaces(
                     )
 
     if stp_int_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_stp = build_stp_interfaces(new_state)
 
         ok, failures = check_stp_interfaces(exp_stp_int, new_stp)

@@ -98,7 +98,7 @@ def compliance_port_security(
                     )
 
     if ps_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_ps = build_port_security(new_state)
 
         if exp_ps:

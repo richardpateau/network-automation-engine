@@ -86,7 +86,7 @@ def compliance_interface(sesh, device_ip, context, device_state, device_result, 
                     )
 
     if interfaces_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_interface = build_interface(new_state)
 
         for int_data in exp_interfaces:

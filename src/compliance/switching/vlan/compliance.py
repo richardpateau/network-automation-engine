@@ -73,7 +73,7 @@ def compliance_vlans(sesh, device_ip, context, device_state, device_result, log,
                 )
 
     if vlan_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_vlan = build_vlan(new_state)
         for vlan_data in exp_vlans:
             vlan_name = vlan_data.get("name", "")

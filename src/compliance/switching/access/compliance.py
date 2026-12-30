@@ -79,7 +79,7 @@ def compliance_access(sesh, device_ip, context, device_state, device_result, log
                     )
 
     if access_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh)
+        new_state = collect_device_state(sesh, log)
         new_access = build_access(new_state)
 
         for access_data in exp_access:
