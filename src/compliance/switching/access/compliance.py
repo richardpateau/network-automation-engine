@@ -83,6 +83,7 @@ def compliance_access(sesh, device_ip, context, device_state, device_result, log
         new_state = collect_device_state(sesh, log)
         if not validate_recollection(new_state, validate_state, device_result, log, "access"):
             return device_result, OperationalStatus.ERROR.value
+        
         new_access = build_access(new_state["data"])
 
         for access_data in exp_access:
