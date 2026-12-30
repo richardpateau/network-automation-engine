@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.restconf.collector import collect_restconf_state
 from src.remediation.routing.ospf import configure_ospf
@@ -81,20 +82,13 @@ def compliance_ospf(sesh, device_ip, context, device_state, device_result, log, 
             )
 
     if ospf_updated and not DRY_RUN:
-        new_ospf = collect_restconf_state(sesh, log)
-        valid, failures = validate_state(new_ospf)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_restconf_state, validate_state, device_result, "ospf"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify ospf remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify ospf remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_ospf_state = build_ospf(new_ospf["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_ospf_state = build_ospf(new_state_data)
 
         for ospf_data in exp_ospf:
             process_id = ospf_data.get("process_id", "")

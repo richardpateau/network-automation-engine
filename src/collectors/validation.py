@@ -45,3 +45,19 @@ def validate_collection(device_state, feature_config, transport):
 				)
 
 	return len(failures) == 0, failures
+
+
+def recollect_device_state(sesh, log, collection_method, validate_state, device_result, protocol):
+    new_state = collection_method(sesh, log)
+    valid, failures = validate_state(new_state)
+
+    if not valid:
+        message = (
+            f"[POST-VALIDATION] Unable to verify {protocol} remediation due to collection failure"
+            f" | Reason: {failures}"
+        )
+        log.warning(message)
+        device_result["critical_issues"].append(message)
+        return False, None
+
+    return valid, new_state["data"]

@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.restconf.collector import collect_restconf_state
 from src.remediation.routing.roas import configure_roas
@@ -81,20 +82,13 @@ def compliance_roas(sesh, device_ip, context, device_state, device_result, log, 
             )
 
     if roas_updated and not DRY_RUN:
-        new_roas = collect_restconf_state(sesh, log)
-        valid, failures = validate_state(new_roas)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_restconf_state, validate_state, device_result, "roas"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify roas remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify roas remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_state = build_roas(new_roas["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_state = build_roas(new_state_data)
 
         for roas_data in expected_roas:
             ok, failures = check_roas(roas_data, new_state)

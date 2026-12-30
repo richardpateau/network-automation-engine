@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.collector import collect_netconf_state
 from src.remediation.routing.static_routing import configure_static, delete_extra_static
@@ -112,20 +113,13 @@ def compliance_static(sesh, device_ip, context, device_state, device_result, log
                 )
 
     if static_updated and not DRY_RUN:
-        new_state = collect_netconf_state(sesh, log)
-        valid, failures = validate_state(new_state)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_netconf_state, validate_state, device_result, "static"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify static remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify static remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_static = build_static(new_state["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_static = build_static(new_state_data)
         extra_ok, extra_failures = check_extra_static(exp_static, act_static)
         if not extra_ok:
             log.error(

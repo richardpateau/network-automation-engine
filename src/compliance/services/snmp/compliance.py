@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.builders import build_snmp_netmiko
 from src.collectors.netconf.builders import build_snmp_netconf
@@ -111,35 +112,21 @@ def compliance_snmp(sesh, device_ip, context, device_state, device_result, log, 
 
     if snmp_updated and not DRY_RUN:
         if transport == "NETCONF":
-            new_state = collect_netconf_state(sesh, log)
-            valid, failures = validate_state(new_state)
+            valid, new_state_data = recollect_device_state(
+                sesh, log, collect_netconf_state, validate_state, device_result, "snmp"
+            )
             if not valid:
-                log.warning(
-                    f"[POST-VALIDATION] Unable to verify snmp remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-                device_result["critical_issues"].append(
-                    f"[POST-VALIDATION] Unable to verify snmp remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-                feature_status = OperationalStatus.ERROR.value
-                return device_result, feature_status
-            new_snmp = build_snmp_netconf(new_state["data"])
+                return device_result, OperationalStatus.ERROR.value
+
+            new_snmp = build_snmp_netconf(new_state_data)
         if transport == "NETMIKO":
-            new_state = collect_device_state(sesh, log)
-            valid, failures = validate_state(new_state)
+            valid, new_state_data = recollect_device_state(
+                sesh, log, collect_device_state, validate_state, device_result, "snmp"
+            )
             if not valid:
-                log.warning(
-                    f"[POST-VALIDATION] Unable to verify snmp remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-                device_result["critical_issues"].append(
-                    f"[POST-VALIDATION] Unable to verify snmp remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-                feature_status = OperationalStatus.ERROR.value
-                return device_result, feature_status
-            new_snmp = build_snmp_netmiko(new_state["data"])
+                return device_result, OperationalStatus.ERROR.value
+
+            new_snmp = build_snmp_netmiko(new_state_data)
 
         ok, failures = check_snmp(exp_snmp, new_snmp)
 

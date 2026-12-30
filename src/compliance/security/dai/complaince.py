@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.builders import build_dai
 from src.collectors.cli.collector import collect_device_state
@@ -96,20 +97,13 @@ def compliance_dai(sesh, device_ip, context, device_state, device_result, log, t
                     )
 
     if dai_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh, log)
-        valid, failures = validate_state(new_state)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_device_state, validate_state, device_result, "dai"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify dai remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify dai remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_dai = build_dai(new_state["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_dai = build_dai(new_state_data)
 
         if exp_dai:
             ok, failures = check_dai(exp_dai, new_dai)
