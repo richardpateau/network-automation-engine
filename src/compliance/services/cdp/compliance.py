@@ -1,4 +1,3 @@
-from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.collector import collect_netconf_state
 from src.collectors.cli.collector import collect_device_state
@@ -116,13 +115,33 @@ def compliance_cdp(sesh, device_ip, context, device_state, device_result, log, t
     if cdp_updated and not DRY_RUN:
         if transport == "NETCONF":
             new_state = collect_netconf_state(sesh, log)
-            if not validate_recollection(new_state, validate_state, device_result, log, "cdp"):
-                return device_result, OperationalStatus.ERROR.value
+            valid, failures = validate_state(new_state)
+            if not valid:
+                log.warning(
+                    f"[POST-VALIDATION] Unable to verify cdp remediation due to collection failure"
+                    f" | Reason: {failures}"
+                )
+                device_result["critical_issues"].append(
+                    f"[POST-VALIDATION] Unable to verify cdp remediation due to collection failure"
+                    f" | Reason: {failures}"
+                )
+                feature_status = OperationalStatus.ERROR.value
+                return device_result, feature_status
             new_cdp = build_cdp_netconf(new_state["data"])
         if transport == "NETMIKO":
             new_state = collect_device_state(sesh, log)
-            if not validate_recollection(new_state, validate_state, device_result, log, "cdp"):
-                return device_result, OperationalStatus.ERROR.value
+            valid, failures = validate_state(new_state)
+            if not valid:
+                log.warning(
+                    f"[POST-VALIDATION] Unable to verify cdp remediation due to collection failure"
+                    f" | Reason: {failures}"
+                )
+                device_result["critical_issues"].append(
+                    f"[POST-VALIDATION] Unable to verify cdp remediation due to collection failure"
+                    f" | Reason: {failures}"
+                )
+                feature_status = OperationalStatus.ERROR.value
+                return device_result, feature_status
             new_cdp = build_cdp_netmiko(new_state["data"])
 
         if exp_cdp:

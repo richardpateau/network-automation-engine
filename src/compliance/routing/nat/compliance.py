@@ -1,4 +1,3 @@
-from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.collector import collect_netconf_state
 from src.collectors.netconf.builders import build_nat
@@ -115,8 +114,18 @@ def compliance_nat(sesh, device_ip, context, device_state, device_result, log, t
 
     if nat_updated and not DRY_RUN:
         new_state = collect_netconf_state(sesh, log)
-        if not validate_recollection(new_state, validate_state, device_result, log, "nat"):
-            return device_result, OperationalStatus.ERROR.value
+        valid, failures = validate_state(new_state)
+        if not valid:
+            log.warning(
+                f"[POST-VALIDATION] Unable to verify nat remediation due to collection failure"
+                f" | Reason: {failures}"
+            )
+            device_result["critical_issues"].append(
+                f"[POST-VALIDATION] Unable to verify nat remediation due to collection failure"
+                f" | Reason: {failures}"
+            )
+            feature_status = OperationalStatus.ERROR.value
+            return device_result, feature_status
         new_nat = build_nat(new_state["data"])
 
         ok, failures = check_nat(exp_nat, new_nat)
