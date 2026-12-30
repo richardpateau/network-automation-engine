@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.builders import build_qos
 from src.collectors.netconf.collector import collect_netconf_state
@@ -82,20 +83,13 @@ def compliance_qos(sesh, device_ip, context, device_state, device_result, log, t
                     )
 
     if qos_updated and not DRY_RUN:
-        new_state = collect_netconf_state(sesh, log)
-        valid, failures = validate_state(new_state)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_netconf_state, validate_state, device_result, "qos"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify qos remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify qos remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_qos = build_qos(new_state["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_qos = build_qos(new_state_data)
 
         if exp_qos:
             ok, failures = check_qos(exp_qos, new_qos)

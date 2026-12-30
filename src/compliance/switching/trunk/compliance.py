@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.trunk import configure_trunk
@@ -80,20 +81,13 @@ def compliance_trunk(sesh, device_ip, context, device_state, device_result, log,
                     )
 
     if trunk_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh, log)
-        valid, failures = validate_state(new_state)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_device_state, validate_state, device_result, "trunk"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify trunk remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify trunk remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_trunk = build_trunk(new_state["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_trunk = build_trunk(new_state_data)
 
         for trunk_data in exp_trunk:
             trunk_interface = trunk_data.get("trunk_interface", "")

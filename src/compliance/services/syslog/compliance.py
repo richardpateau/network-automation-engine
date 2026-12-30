@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.builders import build_syslog_netmiko
 from src.collectors.netconf.builders import build_syslog_netconf
@@ -110,35 +111,21 @@ def compliance_syslog(sesh, device_ip, context, device_state, device_result, log
 
     if syslog_updated and not DRY_RUN:
         if transport == "NETCONF":
-            new_state = collect_netconf_state(sesh, log)
-            valid, failures = validate_state(new_state)
+            valid, new_state_data = recollect_device_state(
+                sesh, log, collect_netconf_state, validate_state, device_result, "syslog"
+            )
             if not valid:
-                log.warning(
-                    f"[POST-VALIDATION] Unable to verify syslog remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-                device_result["critical_issues"].append(
-                    f"[POST-VALIDATION] Unable to verify syslog remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-                feature_status = OperationalStatus.ERROR.value
-                return device_result, feature_status
-            new_syslog = build_syslog_netconf(new_state["data"])
+                return device_result, OperationalStatus.ERROR.value
+
+            new_syslog = build_syslog_netconf(new_state_data)
         elif transport == "NETMIKO":
-            new_state = collect_device_state(sesh, log)
-            valid, failures = validate_state(new_state)
+            valid, new_state_data = recollect_device_state(
+                sesh, log, collect_device_state, validate_state, device_result, "syslog"
+            )
             if not valid:
-                log.warning(
-                    f"[POST-VALIDATION] Unable to verify syslog remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-                device_result["critical_issues"].append(
-                    f"[POST-VALIDATION] Unable to verify syslog remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-                feature_status = OperationalStatus.ERROR.value
-                return device_result, feature_status
-            new_syslog = build_syslog_netmiko(new_state["data"])
+                return device_result, OperationalStatus.ERROR.value
+
+            new_syslog = build_syslog_netmiko(new_state_data)
 
         ok, failures = check_syslog(exp_syslog, new_syslog, transport)
 

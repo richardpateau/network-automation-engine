@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.builders import build_ntp
 from src.collectors.netconf.collector import collect_netconf_state
@@ -83,20 +84,13 @@ def compliance_ntp(sesh, device_ip, context, device_state, device_result, log, t
                     )
 
     if ntp_updated and not DRY_RUN:
-        new_state = collect_netconf_state(sesh, log)
-        valid, failures = validate_state(new_state)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_netconf_state, validate_state, device_result, "ntp"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify ntp remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify ntp remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_ntp = build_ntp(new_state["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_ntp = build_ntp(new_state_data)
 
         ok, failures = check_ntp(exp_ntp, new_ntp)
 

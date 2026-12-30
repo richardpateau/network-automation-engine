@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.vlan import configure_vlan
@@ -72,21 +73,13 @@ def compliance_vlans(sesh, device_ip, context, device_state, device_result, log,
                 )
 
     if vlan_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh, log)
-        valid, failures = validate_state(new_state)
-        if not valid: 
-            log.warning(
-                    f"[POST-VALIDATION] Unable to verify VLAN remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-            device_result["critical_issues"].append(
-                    f"[POST-VALIDATION] Unable to verify VLAN remediation due to collection failure"
-                    f" | Reason: {failures}"
-                )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_device_state, validate_state, device_result, "vlans"
+        )
+        if not valid:
+            return device_result, OperationalStatus.ERROR.value
 
-        new_vlan = build_vlan(new_state["data"])
+        new_vlan = build_vlan(new_state_data)
         for vlan_data in exp_vlans:
             vlan_name = vlan_data.get("name", "")
             vlan_id = vlan_data.get("vlan_id", None)

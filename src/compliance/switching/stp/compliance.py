@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.stp import configure_stp_global
@@ -83,20 +84,13 @@ def compliance_stp_global(sesh, device_ip, context, device_state, device_result,
                     )
 
     if stp_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh, log)
-        valid, failures = validate_state(new_state)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_device_state, validate_state, device_result, "stp_global"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify stp_global remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify stp_global remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_stp = build_stp_global(new_state["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_stp = build_stp_global(new_state_data)
 
         ok, failures = check_stp_global(exp_stp, new_stp)
 
@@ -227,20 +221,13 @@ def compliance_stp_interfaces(
                     )
 
     if stp_int_updated and not DRY_RUN:
-        new_state = collect_device_state(sesh, log)
-        valid, failures = validate_state(new_state)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_device_state, validate_state, device_result, "stp_interfaces"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify stp_interfaces remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify stp_interfaces remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_stp = build_stp_interfaces(new_state["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_stp = build_stp_interfaces(new_state_data)
 
         ok, failures = check_stp_interfaces(exp_stp_int, new_stp)
 

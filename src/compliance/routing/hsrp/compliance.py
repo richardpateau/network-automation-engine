@@ -1,3 +1,4 @@
+from src.collectors.validation import recollect_device_state
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.collector import collect_netconf_state
 from src.remediation.routing.hsrp import configure_hsrp
@@ -114,20 +115,13 @@ def compliance_hsrp(sesh, device_ip, context, device_state, device_result, log, 
             )
 
     if hsrp_updated and not DRY_RUN:
-        new_state = collect_netconf_state(sesh, log)
-        valid, failures = validate_state(new_state)
+        valid, new_state_data = recollect_device_state(
+            sesh, log, collect_netconf_state, validate_state, device_result, "hsrp"
+        )
         if not valid:
-            log.warning(
-                f"[POST-VALIDATION] Unable to verify hsrp remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            device_result["critical_issues"].append(
-                f"[POST-VALIDATION] Unable to verify hsrp remediation due to collection failure"
-                f" | Reason: {failures}"
-            )
-            feature_status = OperationalStatus.ERROR.value
-            return device_result, feature_status
-        new_hsrp = build_hsrp(new_state["data"])
+            return device_result, OperationalStatus.ERROR.value
+
+        new_hsrp = build_hsrp(new_state_data)
 
         extra_ok, extra_failures = check_extra_hsrp(exp_hsrp, act_hsrp)
         if not extra_ok:
