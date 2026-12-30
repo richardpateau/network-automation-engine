@@ -71,7 +71,7 @@ def test_compliance_qos_already_compliant(
     mock_check_qos.return_value = (True, [])
 
     result, feature_status = compliance_qos(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -101,7 +101,7 @@ def test_compliance_qos_non_compliant_config_successful(
         "summary": "QOS Successfully Configured",
     }
     result, feature_status = compliance_qos(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -131,7 +131,7 @@ def test_compliance_qos_non_compliant_config_failed(
         "summary": "Failed To Configure QOS",
     }
     result, feature_status = compliance_qos(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -160,7 +160,7 @@ def test_compliance_qos_dry_run(
     mock_configure_qos.return_value = {}
 
     result, feature_status = compliance_qos(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.DRY_RUN.value
 
@@ -191,10 +191,10 @@ def test_compliance_qos_post_validation_successful(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "QOS Successfully Configured",
     }
-    mock_collect_netconf_state.return_value = {}
+    mock_collect_netconf_state.return_value = {"data": {}}
 
     result, feature_status = compliance_qos(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
     mock_log.warning.assert_called_once()
@@ -230,9 +230,9 @@ def test_compliance_qos_post_validation_failed(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "QOS Successfully Configured",
     }
-    mock_collect_netconf_state.return_value = {}
+    mock_collect_netconf_state.return_value = {"data": {}}
     result, feature_status = compliance_qos(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -249,7 +249,7 @@ def test_compliance_qos_post_validation_failed(
 @patch("src.compliance.services.qos.compliance.DRY_RUN", False)
 def test_compliance_qos_empty(mock_sesh, mock_device_result, mock_log):
     result, feature_status = compliance_qos(
-        mock_sesh, mock_sesh.device_ip, {"qos": {}}, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, {"qos": {}}, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 

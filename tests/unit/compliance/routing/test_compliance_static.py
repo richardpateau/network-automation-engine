@@ -61,7 +61,7 @@ def test_compliance_static_already_compliant(
 
     result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
-        mock_log, mock_transport
+        mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -91,7 +91,7 @@ def test_compliance_static_non_compliant_and_config_success(
 
     result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
-        mock_log, mock_transport
+        mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -119,7 +119,7 @@ def test_compliance_static_config_failed(
 
     result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
-        mock_log, mock_transport
+        mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -149,10 +149,10 @@ def test_compliance_static_post_validation_successful(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "Static Configuration Successful"
     }
-    mock_collect_netconf_state.return_value = {}
+    mock_collect_netconf_state.return_value = {"data": {}}
     result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
-        mock_log, mock_transport
+        mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -187,11 +187,11 @@ def test_compliance_static_post_validation_failed(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "Static Configuration Successful"
     }
-    mock_collect_netconf_state.return_value = {}
+    mock_collect_netconf_state.return_value = {"data": {}}
 
     result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
-        mock_log, mock_transport
+        mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -211,7 +211,7 @@ def test_compliance_static_empty(
 ):
     result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", {"static": []}, {}, mock_device_result,
-        mock_log, mock_transport
+        mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -232,7 +232,7 @@ def test_compliance_static_dry_run(
 
     result, feature_status = compliance_static(
         mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result,
-        mock_log, mock_transport
+        mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.DRY_RUN.value
 

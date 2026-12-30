@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.builders import build_syslog_netmiko
 from src.collectors.netconf.builders import build_syslog_netconf
@@ -11,7 +12,7 @@ from src.remediation.services.syslog import (
 from src.core.settings import DRY_RUN
 
 
-def compliance_syslog(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_syslog(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_syslog = context.get("syslog", {})
 
@@ -111,10 +112,14 @@ def compliance_syslog(sesh, device_ip, context, device_state, device_result, log
     if syslog_updated and not DRY_RUN:
         if transport == "NETCONF":
             new_state = collect_netconf_state(sesh, log)
-            new_syslog = build_syslog_netconf(new_state)
+            if not validate_recollection(new_state, validate_state, device_result, log, "syslog"):
+                return device_result, OperationalStatus.ERROR.value
+            new_syslog = build_syslog_netconf(new_state["data"])
         elif transport == "NETMIKO":
             new_state = collect_device_state(sesh, log)
-            new_syslog = build_syslog_netmiko(new_state)
+            if not validate_recollection(new_state, validate_state, device_result, log, "syslog"):
+                return device_result, OperationalStatus.ERROR.value
+            new_syslog = build_syslog_netmiko(new_state["data"])
 
         ok, failures = check_syslog(exp_syslog, new_syslog, transport)
 

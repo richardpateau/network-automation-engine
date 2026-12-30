@@ -1,6 +1,10 @@
+from functools import partial
+
 from src.pipeline.resolver import resolve_pipeline
 from src.core.enums import OperationalStatus
 from src.collectors.validation import validate_collection
+
+
 def has_expected_config(feature, context):
 
     value = context.get(feature)
@@ -159,9 +163,10 @@ def run_pipeline(
         if compliance_outcome[feature] == "BLOCKED":
             continue 
 
-        valid, failures = validate_collection(
-                device_state, feature_config, transport
-            )
+        validate_state = partial(
+            validate_collection, feature_config=feature_config, transport=transport
+        )
+        valid, failures = validate_state(device_state)
         if not valid:
             log.warning(
                     f"[COLLECTION] Skipping feature due to collection error | {feature}"
@@ -185,7 +190,7 @@ def run_pipeline(
                 device_result,
                 log,
                 transport,
-
+                validate_state,
             )
             if status in {
                 OperationalStatus.FAILED_CONFIG.value,

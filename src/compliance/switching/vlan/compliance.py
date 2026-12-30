@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.vlan import configure_vlan
@@ -5,7 +6,7 @@ from src.collectors.cli.builders import build_vlan
 from src.compliance.switching.vlan.check import check_vlan
 from src.core.settings import DRY_RUN
 
-def compliance_vlans(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_vlans(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_vlans = context.get("vlans", [])
     act_vlans = build_vlan(device_state)
@@ -74,7 +75,9 @@ def compliance_vlans(sesh, device_ip, context, device_state, device_result, log,
 
     if vlan_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_vlan = build_vlan(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "vlans"):
+            return device_result, OperationalStatus.ERROR.value
+        new_vlan = build_vlan(new_state["data"])
         for vlan_data in exp_vlans:
             vlan_name = vlan_data.get("name", "")
             vlan_id = vlan_data.get("vlan_id", None)

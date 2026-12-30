@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.restconf.collector import collect_restconf_state
 from src.remediation.routing.roas import configure_roas
@@ -5,7 +6,7 @@ from src.collectors.restconf.builders import build_roas
 from src.compliance.routing.roas.check import check_roas
 from src.core.settings import DRY_RUN
 
-def compliance_roas(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_roas(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     actual_roas = build_roas(device_state)
     expected_roas = context.get("roas", [])
@@ -82,7 +83,9 @@ def compliance_roas(sesh, device_ip, context, device_state, device_result, log, 
 
     if roas_updated and not DRY_RUN:
         new_roas = collect_restconf_state(sesh, log)
-        new_state = build_roas(new_roas)
+        if not validate_recollection(new_roas, validate_state, device_result, log, "roas"):
+            return device_result, OperationalStatus.ERROR.value
+        new_state = build_roas(new_roas["data"])
 
         for roas_data in expected_roas:
             ok, failures = check_roas(roas_data, new_state)

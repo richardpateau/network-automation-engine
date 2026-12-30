@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.interface import configure_interface
@@ -5,7 +6,7 @@ from src.collectors.cli.builders import build_interface
 from src.compliance.switching.interface.check import check_interface
 from src.core.settings import DRY_RUN
 
-def compliance_interface(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_interface(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_interfaces = context.get("interfaces", [])
     act_interfaces = build_interface(device_state)
@@ -87,7 +88,9 @@ def compliance_interface(sesh, device_ip, context, device_state, device_result, 
 
     if interfaces_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_interface = build_interface(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "interface"):
+            return device_result, OperationalStatus.ERROR.value
+        new_interface = build_interface(new_state["data"])
 
         for int_data in exp_interfaces:
             interface = int_data.get("interface", "")

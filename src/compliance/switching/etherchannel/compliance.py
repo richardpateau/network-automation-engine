@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.etherchannel import configure_etherchannel
@@ -5,7 +6,7 @@ from src.collectors.cli.builders import build_etherchannel
 from src.compliance.switching.etherchannel.check import check_etherchannel
 from src.core.settings import DRY_RUN
 
-def compliance_etherchannel(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_etherchannel(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_ether = context.get("etherchannel", {})
     act_ether = build_etherchannel(device_state)
@@ -90,7 +91,9 @@ def compliance_etherchannel(sesh, device_ip, context, device_state, device_resul
 
     if ether_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_ether = build_etherchannel(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "etherchannel"):
+            return device_result, OperationalStatus.ERROR.value
+        new_ether = build_etherchannel(new_state["data"])
 
         if exp_ether:
             ok, failures = check_etherchannel(exp_ether, new_ether)

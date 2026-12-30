@@ -1,10 +1,11 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.trunk import configure_trunk
 from src.collectors.cli.builders import build_trunk
 from src.compliance.switching.trunk.check import check_trunk
 from src.core.settings import DRY_RUN
-def compliance_trunk(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_trunk(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_trunk = context.get("trunk_ports", [])
     act_trunk = build_trunk(device_state)
@@ -81,7 +82,9 @@ def compliance_trunk(sesh, device_ip, context, device_state, device_result, log,
 
     if trunk_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_trunk = build_trunk(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "trunk"):
+            return device_result, OperationalStatus.ERROR.value
+        new_trunk = build_trunk(new_state["data"])
 
         for trunk_data in exp_trunk:
             trunk_interface = trunk_data.get("trunk_interface", "")

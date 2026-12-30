@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.restconf.collector import collect_restconf_state
 from src.remediation.routing.ospf import configure_ospf
@@ -6,7 +7,7 @@ from src.compliance.routing.ospf.check import check_ospf
 from src.core.settings import DRY_RUN
 import json
 
-def compliance_ospf(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_ospf(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_ospf = context.get("ospf", [])
     act_ospf = build_ospf(device_state)
@@ -82,7 +83,9 @@ def compliance_ospf(sesh, device_ip, context, device_state, device_result, log, 
 
     if ospf_updated and not DRY_RUN:
         new_ospf = collect_restconf_state(sesh, log)
-        new_ospf_state = build_ospf(new_ospf)
+        if not validate_recollection(new_ospf, validate_state, device_result, log, "ospf"):
+            return device_result, OperationalStatus.ERROR.value
+        new_ospf_state = build_ospf(new_ospf["data"])
 
         for ospf_data in exp_ospf:
             process_id = ospf_data.get("process_id", "")

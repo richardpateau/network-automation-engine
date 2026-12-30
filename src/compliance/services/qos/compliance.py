@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.netconf.builders import build_qos
 from src.collectors.netconf.collector import collect_netconf_state
@@ -6,7 +7,7 @@ from src.remediation.services.qos import configure_qos
 from src.core.settings import DRY_RUN
 
 
-def compliance_qos(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_qos(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_qos = context.get("qos", {})
     act_qos = build_qos(device_state)
@@ -83,7 +84,9 @@ def compliance_qos(sesh, device_ip, context, device_state, device_result, log, t
 
     if qos_updated and not DRY_RUN:
         new_state = collect_netconf_state(sesh, log)
-        new_qos = build_qos(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "qos"):
+            return device_result, OperationalStatus.ERROR.value
+        new_qos = build_qos(new_state["data"])
 
         if exp_qos:
             ok, failures = check_qos(exp_qos, new_qos)

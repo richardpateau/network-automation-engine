@@ -72,7 +72,7 @@ def test_compliance_hsrp_already_compliant(
     mock_check_hsrp.return_value = (True, [])
     mock_check_extra_hsrp.return_value = (True, [])
     result, feature_status = compliance_hsrp(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -98,7 +98,7 @@ def test_compliance_hsrp_non_compliant_and_config_successful(
     }
 
     result, feature_status = compliance_hsrp(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -125,7 +125,7 @@ def test_compliance_hsrp_configuration_failed(
     }
 
     result, feature_status = compliance_hsrp(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -152,9 +152,9 @@ def test_compliance_hsrp_post_validation_successful(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "HSRP Configuration Successful"
     }
-    mock_collect_netconf_state.return_value = {}
+    mock_collect_netconf_state.return_value = {"data": {}}
     result, feature_status = compliance_hsrp(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -186,10 +186,10 @@ def test_compliance_hsrp_post_validation_failed(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "HSRP Configuration Successful"
     }
-    mock_collect_netconf_state.return_value = {}
+    mock_collect_netconf_state.return_value = {"data": {}}
 
     result, feature_status = compliance_hsrp(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -211,7 +211,7 @@ def test_compliance_hsrp_empty(
     mock_build_hsrp.return_value = {}
 
     result, feature_status = compliance_hsrp(
-        mock_sesh, "192.168.1.1", {"hsrp": []}, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", {"hsrp": []}, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -233,7 +233,7 @@ def test_compliance_hsrp_dry_run(
     mock_check_hsrp.return_value = (False, ["(HSRP) Mismatched Virtual IP"])
     mock_configure_hsrp.return_value = {}
     result, feature_status = compliance_hsrp(
-        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport
+        mock_sesh, "192.168.1.1", mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.DRY_RUN.value
 

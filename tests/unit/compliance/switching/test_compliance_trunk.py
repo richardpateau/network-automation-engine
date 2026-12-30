@@ -51,7 +51,7 @@ def test_compliance_trunk_already_compliant(
     mock_check_trunk.return_value = (True, [])
 
     result, feature_status = compliance_trunk(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -76,7 +76,7 @@ def test_compliance_trunk_non_complaint_config_succesful(
         "summary": "Trunk Port Configuration Successful"
     }
     result, feature_status = compliance_trunk(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -102,7 +102,7 @@ def test_compliance_trunk_non_complaint_config_failed(
     }
     
     result, feature_status = compliance_trunk(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.FAILED_CONFIG.value
 
@@ -125,7 +125,7 @@ def test_compliance_trunk_dry_run(
     mock_check_trunk.return_value = (False, ["(Trunk) Mismatch Found - Allowed VLANs"])
     mock_configure_trunk.return_value = {}
     result, feature_status = compliance_trunk(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.DRY_RUN.value
 
@@ -153,10 +153,10 @@ def test_compliance_trunk_post_validation_successful(
         "summary": "Trunk Port Configuration Successful"
     }
     
-    mock_collect_device_state.return_value = {}
+    mock_collect_device_state.return_value = {"data": {}}
 
     result, feature_status = compliance_trunk(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -189,10 +189,10 @@ def test_compliance_trunk_post_validation_failed(
         "status": OperationalStatus.SUCCESS.value,
         "summary": "Trunk Port Configuration Successful"
     }
-    mock_collect_device_state.return_value = {}
+    mock_collect_device_state.return_value = {"data": {}}
     
     result, feature_status = compliance_trunk(
-            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport
+            mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_transport, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -212,7 +212,7 @@ def test_compliance_trunk_empty(
 
     result, feature_status = compliance_trunk(
             mock_sesh, mock_sesh.device_ip, {"trunk_ports": []}, {}, mock_device_result, mock_transport,
-            mock_log
+            mock_log, validate_state=MagicMock(return_value=(True, []))
         )
     assert feature_status == OperationalStatus.SUCCESS.value
 

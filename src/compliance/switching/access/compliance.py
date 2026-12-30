@@ -1,3 +1,4 @@
+from src.collectors.validation import validate_recollection
 from src.core.enums import StepStatus, OperationalStatus
 from src.collectors.cli.collector import collect_device_state
 from src.remediation.switching.access import configure_access
@@ -5,7 +6,7 @@ from src.collectors.cli.builders import build_access
 from src.compliance.switching.access.check import check_access
 from src.core.settings import DRY_RUN
 
-def compliance_access(sesh, device_ip, context, device_state, device_result, log, transport):
+def compliance_access(sesh, device_ip, context, device_state, device_result, log, transport, validate_state):
     feature_status = OperationalStatus.SUCCESS.value
     exp_access = context.get("access_ports", [])
     act_access = build_access(device_state)
@@ -80,7 +81,9 @@ def compliance_access(sesh, device_ip, context, device_state, device_result, log
 
     if access_updated and not DRY_RUN:
         new_state = collect_device_state(sesh, log)
-        new_access = build_access(new_state)
+        if not validate_recollection(new_state, validate_state, device_result, log, "access"):
+            return device_result, OperationalStatus.ERROR.value
+        new_access = build_access(new_state["data"])
 
         for access_data in exp_access:
             access_interface = access_data.get("access_interface", None)

@@ -60,7 +60,7 @@ def test_compliance_dai_already_compliant(
     mock_check_dai.return_value = (True, [])
 
     result, feature_status = compliance_dai(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -93,7 +93,7 @@ def test_compliance_dai_non_compliant_config_successful(
     }
 
     result, feature_status = compliance_dai(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -127,7 +127,7 @@ def test_compliance_dai_config_failed(
     }
 
     result, feature_status = compliance_dai(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_CONFIG.value
     mock_log.warning.assert_called_once()
@@ -157,7 +157,7 @@ def test_compliance_dai_dry_run(
     mock_configure_dai.return_value = {}
 
     result, feature_status = compliance_dai(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.DRY_RUN.value
 
@@ -190,7 +190,7 @@ def test_compliance_dai_post_validation_successful(
     }
 
     result, feature_status = compliance_dai(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
@@ -235,7 +235,7 @@ def test_compliance_dai_post_validation_failed(
     }
 
     result, feature_status = compliance_dai(
-        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, mock_context, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.FAILED_VALIDATION.value
 
@@ -254,7 +254,7 @@ def test_compliance_dai_post_validation_failed(
 @patch("src.compliance.security.dai.complaince.DRY_RUN", False)
 def test_compliance_dai_empty(mock_sesh, mock_device_result, mock_log):
     result, feature_status = compliance_dai(
-        mock_sesh, mock_sesh.device_ip, {"dai": {}}, {}, mock_device_result, mock_log, mock_sesh.transport
+        mock_sesh, mock_sesh.device_ip, {"dai": {}}, {}, mock_device_result, mock_log, mock_sesh.transport, validate_state=MagicMock(return_value=(True, []))
     )
     assert feature_status == OperationalStatus.SUCCESS.value
 
